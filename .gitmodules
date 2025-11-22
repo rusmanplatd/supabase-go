@@ -1,0 +1,3 @@
+[submodule "supabase-js"]
+	path = supabase-js
+	url = https://github.com/supabase/supabase-js
