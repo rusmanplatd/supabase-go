@@ -55,9 +55,10 @@ type DeleteOptions struct {
 
 // OrderOptions contains options for ordering
 type OrderOptions struct {
-	Ascending    bool
-	NullsFirst   bool
-	ForeignTable string
+	Ascending       bool
+	NullsFirst      bool
+	ForeignTable    string // Deprecated: use ReferencedTable
+	ReferencedTable string // Set this to order a referenced table by its columns
 }
 
 // PostgrestResponse represents a PostgREST response
@@ -95,4 +96,26 @@ func (e *PostgrestError) Error() string {
 type TextSearchOptions struct {
 	Type   string // "plain", "phrase", "websearch"
 	Config string // "english", etc.
+}
+
+// ExplainOptions contains options for EXPLAIN queries
+type ExplainOptions struct {
+	Analyze  bool   // If true, the query will be executed and actual run time returned
+	Verbose  bool   // If true, include output columns of the query
+	Settings bool   // If true, include information on configuration parameters
+	Buffers  bool   // If true, include information on buffer usage
+	Wal      bool   // If true, include information on WAL record generation
+	Format   string // "text" or "json" (default: "text")
+}
+
+// LimitOptions contains options for limit operations
+type LimitOptions struct {
+	ForeignTable    string // Deprecated: use ReferencedTable
+	ReferencedTable string // Set this to limit rows of referenced tables
+}
+
+// RangeOptions contains options for range operations
+type RangeOptions struct {
+	ForeignTable    string // Deprecated: use ReferencedTable
+	ReferencedTable string // Set this to limit rows of referenced tables
 }

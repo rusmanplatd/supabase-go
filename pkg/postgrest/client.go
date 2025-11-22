@@ -1,10 +1,7 @@
 package postgrest
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -42,11 +39,44 @@ func NewClient(baseURL string, options *ClientOptions) *Client {
 }
 
 // From creates a query builder for a table or view
-func (c *Client) From(table string) *QueryBuilder {
+func (c *Client) From(relation string) *QueryBuilder {
+	// Validate relation name (matching JavaScript implementation)
+	if relation == "" || strings.TrimSpace(relation) == "" {
+		panic("Invalid relation name: relation must be a non-empty string")
+	}
+
+	tableURL := fmt.Sprintf("%s/%s", c.url, relation)
+	parsedURL, _ := url.Parse(tableURL)
+
 	return &QueryBuilder{
 		client: c,
-		table:  table,
-		url:    fmt.Sprintf("%s/%s", c.url, table),
+		table:  relation,
+		url:    parsedURL,
+	}
+}
+
+// newFilterBuilder creates a new FilterBuilder with proper initialization
+func newFilterBuilder(client *Client, method string, urlStr string, body interface{}) *FilterBuilder {
+	parsedURL, _ := url.Parse(urlStr)
+
+	// Create base builder
+	builder := newBuilder(parsedURL, make(map[string]string), client.schema, client.httpClient)
+	builder.method = method
+	builder.body = body
+
+	// Copy client headers
+	for k, v := range client.headers {
+		builder.headers[k] = v
+	}
+
+	// Create transform builder
+	transformBuilder := newTransformBuilder(builder)
+
+	// Create filter builder
+	return &FilterBuilder{
+		TransformBuilder: transformBuilder,
+		client:           client,
+		params:           make(map[string]string),
 	}
 }
 
@@ -67,41 +97,37 @@ func (c *Client) Rpc(fn string, args map[string]interface{}, options *RpcOptions
 	var body interface{} = args
 	rpcURL := fmt.Sprintf("%s/rpc/%s", c.url, fn)
 
-	if options.Head {
-		method = "HEAD"
-		// Convert args to query params
-		u, _ := url.Parse(rpcURL)
-		q := u.Query()
-		for k, v := range args {
-			q.Set(k, fmt.Sprintf("%v", v))
+	if options.Head || options.Get {
+		if options.Head {
+			method = "HEAD"
+		} else {
+			method = "GET"
 		}
-		u.RawQuery = q.Encode()
-		rpcURL = u.String()
-		body = nil
-	} else if options.Get {
-		method = "GET"
+
 		// Convert args to query params
 		u, _ := url.Parse(rpcURL)
 		q := u.Query()
 		for k, v := range args {
-			q.Set(k, fmt.Sprintf("%v", v))
+			// Handle array values with special syntax
+			if arr, ok := v.([]interface{}); ok {
+				vals := make([]string, len(arr))
+				for i, val := range arr {
+					vals[i] = fmt.Sprintf("%v", val)
+				}
+				q.Set(k, fmt.Sprintf("{%s}", strings.Join(vals, ",")))
+			} else {
+				q.Set(k, fmt.Sprintf("%v", v))
+			}
 		}
 		u.RawQuery = q.Encode()
 		rpcURL = u.String()
 		body = nil
 	}
 
-	fb := &FilterBuilder{
-		client:  c,
-		method:  method,
-		url:     rpcURL,
-		body:    body,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(c, method, rpcURL, body)
 
 	if options.Count != "" {
-		fb.headers["Prefer"] = fmt.Sprintf("count=%s", options.Count)
+		fb.appendHeader("Prefer", fmt.Sprintf("count=%s", options.Count))
 	}
 
 	return fb
@@ -111,7 +137,7 @@ func (c *Client) Rpc(fn string, args map[string]interface{}, options *RpcOptions
 type QueryBuilder struct {
 	client *Client
 	table  string
-	url    string
+	url    *url.URL
 }
 
 // Select performs a SELECT query
@@ -125,20 +151,14 @@ func (qb *QueryBuilder) Select(columns string, options *SelectOptions) *FilterBu
 		method = "HEAD"
 	}
 
-	fb := &FilterBuilder{
-		client:  qb.client,
-		method:  method,
-		url:     qb.url,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(qb.client, method, qb.url.String(), nil)
 
 	if columns != "" && columns != "*" {
 		fb.params["select"] = columns
 	}
 
 	if options.Count != "" {
-		fb.headers["Prefer"] = fmt.Sprintf("count=%s", options.Count)
+		fb.appendHeader("Prefer", fmt.Sprintf("count=%s", options.Count))
 	}
 
 	return fb
@@ -150,14 +170,7 @@ func (qb *QueryBuilder) Insert(data interface{}, options *InsertOptions) *Filter
 		options = &InsertOptions{Returning: "representation"}
 	}
 
-	fb := &FilterBuilder{
-		client:  qb.client,
-		method:  "POST",
-		url:     qb.url,
-		body:    data,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(qb.client, "POST", qb.url.String(), data)
 
 	prefer := []string{}
 	if options.Returning != "" {
@@ -167,7 +180,9 @@ func (qb *QueryBuilder) Insert(data interface{}, options *InsertOptions) *Filter
 		prefer = append(prefer, fmt.Sprintf("count=%s", options.Count))
 	}
 	if len(prefer) > 0 {
-		fb.headers["Prefer"] = strings.Join(prefer, ",")
+		for _, p := range prefer {
+			fb.appendHeader("Prefer", p)
+		}
 	}
 
 	if options.OnConflict != "" {
@@ -183,14 +198,7 @@ func (qb *QueryBuilder) Update(data interface{}, options *UpdateOptions) *Filter
 		options = &UpdateOptions{Returning: "representation"}
 	}
 
-	fb := &FilterBuilder{
-		client:  qb.client,
-		method:  "PATCH",
-		url:     qb.url,
-		body:    data,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(qb.client, "PATCH", qb.url.String(), data)
 
 	prefer := []string{}
 	if options.Returning != "" {
@@ -200,7 +208,9 @@ func (qb *QueryBuilder) Update(data interface{}, options *UpdateOptions) *Filter
 		prefer = append(prefer, fmt.Sprintf("count=%s", options.Count))
 	}
 	if len(prefer) > 0 {
-		fb.headers["Prefer"] = strings.Join(prefer, ",")
+		for _, p := range prefer {
+			fb.appendHeader("Prefer", p)
+		}
 	}
 
 	return fb
@@ -212,26 +222,20 @@ func (qb *QueryBuilder) Upsert(data interface{}, options *UpsertOptions) *Filter
 		options = &UpsertOptions{Returning: "representation"}
 	}
 
-	fb := &FilterBuilder{
-		client:  qb.client,
-		method:  "POST",
-		url:     qb.url,
-		body:    data,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(qb.client, "POST", qb.url.String(), data)
 
-	prefer := []string{"resolution=merge-duplicates"}
+	resolution := "merge"
+	if options.IgnoreDuplicates {
+		resolution = "ignore"
+	}
+	fb.appendHeader("Prefer", fmt.Sprintf("resolution=%s-duplicates", resolution))
+
 	if options.Returning != "" {
-		prefer = append(prefer, fmt.Sprintf("return=%s", options.Returning))
+		fb.appendHeader("Prefer", fmt.Sprintf("return=%s", options.Returning))
 	}
 	if options.Count != "" {
-		prefer = append(prefer, fmt.Sprintf("count=%s", options.Count))
+		fb.appendHeader("Prefer", fmt.Sprintf("count=%s", options.Count))
 	}
-	if options.IgnoreDuplicates {
-		prefer[0] = "resolution=ignore-duplicates"
-	}
-	fb.headers["Prefer"] = strings.Join(prefer, ",")
 
 	if options.OnConflict != "" {
 		fb.params["on_conflict"] = options.OnConflict
@@ -246,36 +250,24 @@ func (qb *QueryBuilder) Delete(options *DeleteOptions) *FilterBuilder {
 		options = &DeleteOptions{Returning: "representation"}
 	}
 
-	fb := &FilterBuilder{
-		client:  qb.client,
-		method:  "DELETE",
-		url:     qb.url,
-		headers: make(map[string]string),
-		params:  make(map[string]string),
-	}
+	fb := newFilterBuilder(qb.client, "DELETE", qb.url.String(), nil)
 
-	prefer := []string{}
 	if options.Returning != "" {
-		prefer = append(prefer, fmt.Sprintf("return=%s", options.Returning))
+		fb.appendHeader("Prefer", fmt.Sprintf("return=%s", options.Returning))
 	}
 	if options.Count != "" {
-		prefer = append(prefer, fmt.Sprintf("count=%s", options.Count))
-	}
-	if len(prefer) > 0 {
-		fb.headers["Prefer"] = strings.Join(prefer, ",")
+		fb.appendHeader("Prefer", fmt.Sprintf("count=%s", options.Count))
 	}
 
 	return fb
 }
 
 // FilterBuilder builds filters and executes queries
+// This matches PostgrestFilterBuilder.ts which extends PostgrestTransformBuilder
 type FilterBuilder struct {
-	client  *Client
-	method  string
-	url     string
-	body    interface{}
-	headers map[string]string
-	params  map[string]string
+	*TransformBuilder
+	client *Client
+	params map[string]string
 }
 
 // Eq adds an equality filter
@@ -323,6 +315,49 @@ func (fb *FilterBuilder) Like(column, pattern string) *FilterBuilder {
 // Ilike adds a case-insensitive LIKE filter
 func (fb *FilterBuilder) Ilike(column, pattern string) *FilterBuilder {
 	fb.params[column] = fmt.Sprintf("ilike.%s", pattern)
+	return fb
+}
+
+// LikeAllOf matches only rows where column matches all of patterns case-sensitively
+func (fb *FilterBuilder) LikeAllOf(column string, patterns []string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("like(all).{%s}", strings.Join(patterns, ","))
+	return fb
+}
+
+// LikeAnyOf matches only rows where column matches any of patterns case-sensitively
+func (fb *FilterBuilder) LikeAnyOf(column string, patterns []string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("like(any).{%s}", strings.Join(patterns, ","))
+	return fb
+}
+
+// IlikeAllOf matches only rows where column matches all of patterns case-insensitively
+func (fb *FilterBuilder) IlikeAllOf(column string, patterns []string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("ilike(all).{%s}", strings.Join(patterns, ","))
+	return fb
+}
+
+// IlikeAnyOf matches only rows where column matches any of patterns case-insensitively
+func (fb *FilterBuilder) IlikeAnyOf(column string, patterns []string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("ilike(any).{%s}", strings.Join(patterns, ","))
+	return fb
+}
+
+// RegexMatch matches only rows where column matches the PostgreSQL regex pattern case-sensitively (using the ~ operator)
+func (fb *FilterBuilder) RegexMatch(column, pattern string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("match.%s", pattern)
+	return fb
+}
+
+// RegexIMatch matches only rows where column matches the PostgreSQL regex pattern case-insensitively (using the ~* operator)
+func (fb *FilterBuilder) RegexIMatch(column, pattern string) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("imatch.%s", pattern)
+	return fb
+}
+
+// IsDistinct matches only rows where column IS DISTINCT FROM value
+// Unlike Neq, this treats NULL as a comparable value
+func (fb *FilterBuilder) IsDistinct(column string, value interface{}) *FilterBuilder {
+	fb.params[column] = fmt.Sprintf("isdistinct.%v", value)
 	return fb
 }
 
@@ -403,97 +438,13 @@ func (fb *FilterBuilder) ExecuteSingle() (*PostgrestSingleResponse, error) {
 }
 
 func (fb *FilterBuilder) executeRequest(single bool) (*PostgrestResponse, error) {
-	// Build URL with query params
-	u, err := url.Parse(fb.url)
-	if err != nil {
-		return nil, err
-	}
-
-	q := u.Query()
+	// Add filter params to URL query string
 	for k, v := range fb.params {
-		q.Set(k, v)
-	}
-	u.RawQuery = q.Encode()
-
-	// Prepare request body
-	var bodyReader io.Reader
-	if fb.body != nil {
-		jsonBody, err := json.Marshal(fb.body)
-		if err != nil {
-			return nil, err
-		}
-		bodyReader = bytes.NewReader(jsonBody)
+		fb.url.RawQuery = updateQueryParam(fb.url.RawQuery, k, v)
 	}
 
-	// Create request
-	req, err := http.NewRequest(fb.method, u.String(), bodyReader)
-	if err != nil {
-		return nil, err
-	}
-
-	// Set headers
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	if fb.client.schema != "" {
-		req.Header.Set("Accept-Profile", fb.client.schema)
-		req.Header.Set("Content-Profile", fb.client.schema)
-	}
-
-	for k, v := range fb.client.headers {
-		req.Header.Set(k, v)
-	}
-	for k, v := range fb.headers {
-		req.Header.Set(k, v)
-	}
-
-	// Execute request
-	resp, err := fb.client.httpClient.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-
-	// Parse response
-	result := &PostgrestResponse{
-		StatusCode: resp.StatusCode,
-	}
-
-	if resp.StatusCode >= 400 {
-		var pgErr PostgrestError
-		if err := json.Unmarshal(respBody, &pgErr); err != nil {
-			pgErr = PostgrestError{
-				Message:    string(respBody),
-				StatusCode: resp.StatusCode,
-			}
-		}
-		result.Error = &pgErr
-		return result, &pgErr
-	}
-
-	// Parse data
-	if len(respBody) > 0 {
-		if err := json.Unmarshal(respBody, &result.Data); err != nil {
-			return nil, err
-		}
-	}
-
-	// Parse count header if present
-	if countHeader := resp.Header.Get("Content-Range"); countHeader != "" {
-		// Parse count from header like "0-9/100"
-		parts := strings.Split(countHeader, "/")
-		if len(parts) == 2 {
-			var count int
-			fmt.Sscanf(parts[1], "%d", &count)
-			result.Count = &count
-		}
-	}
-
-	return result, nil
+	// Use the base builder's execute method
+	return fb.Builder.execute()
 }
 
 // Not adds a NOT filter
