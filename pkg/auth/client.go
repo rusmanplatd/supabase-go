@@ -20,6 +20,15 @@ type Client struct {
 	// Admin API
 	Admin *AdminAPI
 
+	// MFA API
+	MFA *MFAApi
+
+	// OAuth Server API
+	OAuth *OAuthServerApi
+
+	// Web3 API
+	Web3 *Web3Api
+
 	// Session management
 	currentSession *Session
 	sessionMu      sync.RWMutex
@@ -28,6 +37,11 @@ type Client struct {
 	subscriptions map[string]*Subscription
 	subMu         sync.RWMutex
 	subIDCounter  int
+
+	// Auto-refresh
+	refreshTicker *time.Ticker
+	refreshStop   chan struct{}
+	refreshMu     sync.Mutex
 
 	// Options
 	options *ClientOptions
@@ -56,11 +70,29 @@ func NewClient(url, apiKey string, options *ClientOptions) *Client {
 		httpClient:    options.HTTPClient,
 		headers:       options.Headers,
 		subscriptions: make(map[string]*Subscription),
+		refreshStop:   make(chan struct{}),
 		options:       options,
 	}
 
 	// Initialize Admin API
-	client.Admin = &AdminAPI{client: client}
+	client.Admin = &AdminAPI{
+		client: client,
+		MFA:    &AdminMFAApi{client: client},
+	}
+
+	// Initialize MFA API
+	client.MFA = &MFAApi{client: client}
+
+	// Initialize OAuth Server API
+	client.OAuth = &OAuthServerApi{client: client}
+
+	// Initialize Web3 API
+	client.Web3 = &Web3Api{client: client}
+
+	// Start auto-refresh if enabled
+	if options.AutoRefreshToken {
+		client.startAutoRefresh()
+	}
 
 	return client
 }
@@ -92,7 +124,8 @@ func (c *Client) SignUp(email, password string, options *SignUpOptions) (*AuthRe
 }
 
 // SignInWithPassword signs in a user with email and password
-func (c *Client) SignInWithPassword(email, password string) (*AuthResponse, error) {
+// Returns weak password information if the password is considered weak
+func (c *Client) SignInWithPassword(email, password string) (*AuthTokenResponsePassword, error) {
 	credentials := &SignInWithPasswordCredentials{
 		Email:    email,
 		Password: password,
@@ -103,9 +136,20 @@ func (c *Client) SignInWithPassword(email, password string) (*AuthResponse, erro
 		return nil, err
 	}
 
-	var authResp AuthResponse
-	if err := json.Unmarshal(resp, &authResp); err != nil {
+	// Parse response which may include weak_password field
+	var result struct {
+		User         *User         `json:"user,omitempty"`
+		Session      *Session      `json:"session,omitempty"`
+		WeakPassword *WeakPassword `json:"weak_password,omitempty"`
+	}
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, err
+	}
+
+	authResp := &AuthTokenResponsePassword{
+		User:         result.User,
+		Session:      result.Session,
+		WeakPassword: result.WeakPassword,
 	}
 
 	if authResp.Session != nil {
@@ -113,7 +157,7 @@ func (c *Client) SignInWithPassword(email, password string) (*AuthResponse, erro
 		c.notifyAuthChange(SignedIn, authResp.Session)
 	}
 
-	return &authResp, nil
+	return authResp, nil
 }
 
 // SignInWithOAuth initiates OAuth sign in
@@ -165,22 +209,35 @@ func (c *Client) SignInAnonymously(options *AnonymousOptions) (*AuthResponse, er
 }
 
 // SignOut signs out the current user
-func (c *Client) SignOut() error {
-	c.sessionMu.RLock()
-	session := c.currentSession
-	c.sessionMu.RUnlock()
-
-	if session == nil {
-		return ErrSessionNotFound
-	}
-
-	_, err := c.request("POST", "/logout", nil)
+// Supports scope-based sign out: "global" (all sessions), "local" (current session), "others" (all other sessions)
+func (c *Client) SignOut(options *SignOutOptions) error {
+	session, err := c.GetSession()
 	if err != nil {
 		return err
 	}
 
-	c.clearSession()
-	c.notifyAuthChange(SignedOut, nil)
+	// Determine scope
+	scope := "global" // default
+	if options != nil && options.Scope != "" {
+		scope = options.Scope
+	}
+
+	// Build endpoint based on scope
+	endpoint := "/logout"
+	if scope != "global" {
+		endpoint = fmt.Sprintf("/logout?scope=%s", scope)
+	}
+
+	_, err = c.requestWithAuth("POST", endpoint, nil, session.AccessToken)
+	if err != nil {
+		return err
+	}
+
+	// Clear local session based on scope
+	if scope == "global" || scope == "local" {
+		c.clearSession()
+		c.notifyAuthChange(SignedOut, nil)
+	}
 
 	return nil
 }
@@ -289,6 +346,32 @@ func (c *Client) ResetPasswordForEmail(email string, options *ResetPasswordOptio
 // VerifyOTP verifies an OTP token
 func (c *Client) VerifyOTP(params *VerifyOTPParams) (*AuthResponse, error) {
 	resp, err := c.request("POST", "/verify", params)
+	if err != nil {
+		return nil, err
+	}
+
+	var authResp AuthResponse
+	if err := json.Unmarshal(resp, &authResp); err != nil {
+		return nil, err
+	}
+
+	if authResp.Session != nil {
+		c.saveSession(authResp.Session)
+		c.notifyAuthChange(SignedIn, authResp.Session)
+	}
+
+	return &authResp, nil
+}
+
+// VerifyTokenHash verifies a token hash from an email link
+// This is used for email verification links that include a token hash
+func (c *Client) VerifyTokenHash(params *VerifyTokenHashParams) (*AuthResponse, error) {
+	payload := map[string]interface{}{
+		"token_hash": params.TokenHash,
+		"type":       params.Type,
+	}
+
+	resp, err := c.request("POST", "/verify", payload)
 	if err != nil {
 		return nil, err
 	}

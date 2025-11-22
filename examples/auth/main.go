@@ -30,12 +30,15 @@ func main() {
 
 	// Example 2: Sign in with password
 	fmt.Println("\n=== Sign In ===")
-	authResp, err = client.Auth.SignInWithPassword("user@example.com", "password123")
+	authPasswordResp, err := client.Auth.SignInWithPassword("user@example.com", "password123")
 	if err != nil {
 		log.Printf("Sign in error: %v\n", err)
 	} else {
-		fmt.Printf("Signed in: %s\n", authResp.User.Email)
-		fmt.Printf("Access token: %s...\n", authResp.Session.AccessToken[:20])
+		fmt.Printf("Signed in: %s\n", authPasswordResp.User.Email)
+		fmt.Printf("Access token: %s...\n", authPasswordResp.Session.AccessToken[:20])
+		if authPasswordResp.WeakPassword != nil {
+			fmt.Printf("⚠️  Weak password detected: %s\n", authPasswordResp.WeakPassword.Message)
+		}
 	}
 
 	// Example 3: Get current session
@@ -84,10 +87,8 @@ func main() {
 
 	// Example 7: Sign out
 	fmt.Println("\n=== Sign Out ===")
-	err = client.Auth.SignOut()
-	if err != nil {
-		log.Printf("Sign out error: %v\n", err)
-	} else {
-		fmt.Println("Signed out successfully")
+	if err := client.Auth.SignOut(nil); err != nil {
+		log.Fatalf("Sign out error: %v\n", err)
 	}
+	fmt.Println("Signed out successfully")
 }

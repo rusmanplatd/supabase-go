@@ -5,6 +5,25 @@ import (
 	"time"
 )
 
+// Constants
+const (
+	// ExpiryMargin is the time before expiry when we consider a session expired
+	// This allows for proactive token refresh
+	ExpiryMargin = 60 // seconds
+)
+
+// Storage interface for persisting session data
+type Storage interface {
+	Get(key string) ([]byte, error)
+	Set(key string, value []byte) error
+	Delete(key string) error
+}
+
+// Logger interface for debug logging
+type Logger interface {
+	Printf(format string, args ...interface{})
+}
+
 // User represents a Supabase user
 type User struct {
 	ID               string                 `json:"id"`
@@ -147,6 +166,9 @@ type ClientOptions struct {
 	PersistSession     bool
 	DetectSessionInURL bool
 	StorageKey         string
+	Storage            Storage // Optional storage for session persistence
+	Logger             Logger  // Optional logger for debug output
+	Debug              bool    // Enable debug logging
 }
 
 // SignInWithOtpParams contains parameters for OTP sign in
@@ -211,4 +233,80 @@ type LinkIdentityCredentials struct {
 	Provider string `json:"provider"`
 	Token    string `json:"token,omitempty"`
 	Nonce    string `json:"nonce,omitempty"`
+}
+
+// SignOutOptions contains options for signing out
+type SignOutOptions struct {
+	Scope string `json:"scope,omitempty"` // "global", "local", "others"
+}
+
+// WeakPassword contains information about password weakness
+type WeakPassword struct {
+	Reasons []string `json:"reasons"` // "length", "characters", "pwned"
+	Message string   `json:"message"`
+}
+
+// AuthTokenResponsePassword represents auth response with weak password detection
+type AuthTokenResponsePassword struct {
+	User         *User         `json:"user,omitempty"`
+	Session      *Session      `json:"session,omitempty"`
+	WeakPassword *WeakPassword `json:"weak_password,omitempty"`
+	Error        *AuthError    `json:"error,omitempty"`
+}
+
+// Provider represents an OAuth provider
+type Provider string
+
+const (
+	ProviderApple        Provider = "apple"
+	ProviderAzure        Provider = "azure"
+	ProviderBitbucket    Provider = "bitbucket"
+	ProviderDiscord      Provider = "discord"
+	ProviderFacebook     Provider = "facebook"
+	ProviderFigma        Provider = "figma"
+	ProviderGithub       Provider = "github"
+	ProviderGitlab       Provider = "gitlab"
+	ProviderGoogle       Provider = "google"
+	ProviderKakao        Provider = "kakao"
+	ProviderKeycloak     Provider = "keycloak"
+	ProviderLinkedin     Provider = "linkedin"
+	ProviderLinkedinOIDC Provider = "linkedin_oidc"
+	ProviderNotion       Provider = "notion"
+	ProviderSlack        Provider = "slack"
+	ProviderSlackOIDC    Provider = "slack_oidc"
+	ProviderSpotify      Provider = "spotify"
+	ProviderTwitch       Provider = "twitch"
+	ProviderTwitter      Provider = "twitter"
+	ProviderWorkOS       Provider = "workos"
+	ProviderZoom         Provider = "zoom"
+	ProviderFly          Provider = "fly"
+)
+
+// VerifyTokenHashParams contains parameters for token hash verification
+type VerifyTokenHashParams struct {
+	TokenHash string `json:"token_hash"` // The token hash used in an email link
+	Type      string `json:"type"`       // EmailOtpType: "signup", "invite", "magiclink", "recovery", "email_change", "email"
+}
+
+// AMRMethod represents an authentication method
+type AMRMethod string
+
+const (
+	AMRMethodPassword    AMRMethod = "password"
+	AMRMethodOTP         AMRMethod = "otp"
+	AMRMethodOAuth       AMRMethod = "oauth"
+	AMRMethodTOTP        AMRMethod = "totp"
+	AMRMethodMFATOTP     AMRMethod = "mfa/totp"
+	AMRMethodMFAPhone    AMRMethod = "mfa/phone"
+	AMRMethodMFAWebAuthn AMRMethod = "mfa/webauthn"
+	AMRMethodAnonymous   AMRMethod = "anonymous"
+	AMRMethodSSOSAML     AMRMethod = "sso/saml"
+	AMRMethodMagicLink   AMRMethod = "magiclink"
+	AMRMethodWeb3        AMRMethod = "web3"
+)
+
+// AMREntry represents an authentication method reference entry
+type AMREntry struct {
+	Method    AMRMethod `json:"method"`    // Authentication method name
+	Timestamp int64     `json:"timestamp"` // UNIX timestamp when the method was successfully used
 }

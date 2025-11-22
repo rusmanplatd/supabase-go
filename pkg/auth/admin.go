@@ -11,6 +11,7 @@ import (
 // AdminAPI provides admin-level user management operations
 type AdminAPI struct {
 	client *Client
+	MFA    *AdminMFAApi
 }
 
 // ListUsersParams contains parameters for listing users
@@ -258,4 +259,44 @@ func (a *AdminAPI) requestWithAuth(method, url string, body interface{}, token s
 	}
 
 	return respBody, nil
+}
+
+// AdminMFAApi provides admin-level MFA operations
+type AdminMFAApi struct {
+	client *Client
+}
+
+// ListFactors lists all MFA factors associated with a user (admin only)
+func (a *AdminMFAApi) ListFactors(params AuthMFAAdminListFactorsParams) (*AuthMFAAdminListFactorsResponse, error) {
+	url := fmt.Sprintf("%s/admin/users/%s/factors", a.client.url, params.UserID)
+
+	resp, err := a.client.requestWithAuth("GET", url, nil, "")
+	if err != nil {
+		return nil, err
+	}
+
+	var result AuthMFAAdminListFactorsResponse
+	if err := json.Unmarshal(resp, &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+// DeleteFactor deletes an MFA factor for a user (admin only)
+// This will log the user out of all active sessions if the deleted factor was verified
+func (a *AdminMFAApi) DeleteFactor(params AuthMFAAdminDeleteFactorParams) (*AuthMFAAdminDeleteFactorResponse, error) {
+	url := fmt.Sprintf("%s/admin/users/%s/factors/%s", a.client.url, params.UserID, params.ID)
+
+	resp, err := a.client.requestWithAuth("DELETE", url, nil, "")
+	if err != nil {
+		return nil, err
+	}
+
+	var result AuthMFAAdminDeleteFactorResponse
+	if err := json.Unmarshal(resp, &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
 }
