@@ -19,7 +19,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("=== Enhanced Session Management Examples ===\n")
+	fmt.Println("=== Session Management Examples ===\n")
 
 	// Example 1: Sign in
 	fmt.Println("=== Example 1: Sign In ===")
@@ -110,5 +110,5 @@ func main() {
 	fmt.Println("    }")
 	fmt.Println("  }")
 
-	fmt.Println("\n=== Enhanced Session Management Examples Complete ===")
+	fmt.Println("\n=== Session Management Examples Complete ===")
 }

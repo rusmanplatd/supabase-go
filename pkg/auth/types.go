@@ -71,6 +71,16 @@ type AuthResponse struct {
 	Error   *AuthError `json:"error,omitempty"`
 }
 
+// WeakPasswordReason represents the reasons why a password is considered weak
+type WeakPasswordReason string
+
+const (
+	WeakPasswordReasonLength     WeakPasswordReason = "length"
+	WeakPasswordReasonCharacters WeakPasswordReason = "characters"
+	WeakPasswordReasonPwned      WeakPasswordReason = "pwned"
+)
+
+
 // UserResponse represents a user response
 type UserResponse struct {
 	User  *User      `json:"user,omitempty"`
@@ -140,6 +150,14 @@ type VerifyOTPParams struct {
 	CaptchaToken string `json:"captcha_token,omitempty"`
 }
 
+// AuthFlowType represents the OAuth flow type
+type AuthFlowType string
+
+const (
+	FlowTypeImplicit AuthFlowType = "implicit"
+	FlowTypePKCE     AuthFlowType = "pkce"
+)
+
 // AuthChangeEvent represents an auth state change event
 type AuthChangeEvent string
 
@@ -166,9 +184,14 @@ type ClientOptions struct {
 	PersistSession     bool
 	DetectSessionInURL bool
 	StorageKey         string
-	Storage            Storage // Optional storage for session persistence
-	Logger             Logger  // Optional logger for debug output
-	Debug              bool    // Enable debug logging
+	Storage            Storage      // Optional storage for session persistence
+	UserStorage        Storage      // Optional separate storage for user data
+	Logger             Logger       // Optional logger for debug output
+	Debug              bool         // Enable debug logging
+	FlowType           AuthFlowType // OAuth flow type: "implicit" or "pkce"
+	Lock               LockFunc[any] // Optional custom lock function
+	LockConfig         *LockConfig  // Lock configuration
+	RetryConfig        *RetryConfig // Retry configuration for transient failures
 }
 
 // SignInWithOtpParams contains parameters for OTP sign in
@@ -242,8 +265,8 @@ type SignOutOptions struct {
 
 // WeakPassword contains information about password weakness
 type WeakPassword struct {
-	Reasons []string `json:"reasons"` // "length", "characters", "pwned"
-	Message string   `json:"message"`
+	Reasons []WeakPasswordReason `json:"reasons"` // "length", "characters", "pwned"
+	Message string              `json:"message"`
 }
 
 // AuthTokenResponsePassword represents auth response with weak password detection

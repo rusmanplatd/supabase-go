@@ -7,7 +7,8 @@ import (
 
 // MFAApi provides Multi-Factor Authentication operations
 type MFAApi struct {
-	client *Client
+	client   *Client
+	WebAuthn *WebAuthn
 }
 
 // Enroll starts the enrollment process for a new MFA factor
@@ -321,4 +322,75 @@ func (m *MFAApi) GetAuthenticatorAssuranceLevel() (*AuthMFAGetAuthenticatorAssur
 	}
 
 	return &aalResp, nil
+}
+
+// EnrollPasskey enrolls a new passkey for the user
+func (m *MFAApi) EnrollPasskey(friendlyName, rpID, userName, userDisplayName string) (*AuthMFAEnrollWebAuthnResponse, error) {
+	return m.WebAuthn.EnrollPasskey(friendlyName, rpID, userName, userDisplayName)
+}
+
+// ChallengePasskey creates a passkey authentication challenge
+func (m *MFAApi) ChallengePasskey(factorID, rpID string, allowedCredentials []string) (*AuthMFAChallengeWebAuthnResponse, error) {
+	session, err := m.client.GetSession()
+	if err != nil {
+		return nil, err
+	}
+
+	// Create challenge using existing Challenge method with WebAuthn params
+	challengeParams := &MFAChallengeWebAuthnParams{
+		FactorID: factorID,
+		WebAuthn: &struct {
+			RPId      string   `json:"rpId"`
+			RPOrigins []string `json:"rpOrigins,omitempty"`
+		}{
+			RPId: rpID,
+		},
+	}
+
+	resp, err := m.client.requestWithAuth("POST", "/factors/challenge", challengeParams, session.AccessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	var challengeResp AuthMFAChallengeWebAuthnResponse
+	if err := json.Unmarshal(resp, &challengeResp); err != nil {
+		return nil, err
+	}
+
+	return &challengeResp, nil
+}
+
+// VerifyPasskey verifies a passkey authentication response
+func (m *MFAApi) VerifyPasskey(challengeID, factorID string, credentialResponse *AuthenticationResponseJSON) (*AuthMFAVerifyResponse, error) {
+	return m.WebAuthn.VerifyPasskeyVerification(challengeID, factorID, credentialResponse)
+}
+
+// CreatePasskeyOptions creates WebAuthn options for passkey creation
+func (m *MFAApi) CreatePasskeyOptions(challenge, rpID, rpName, userID, userName, userDisplayName string, requireResidentKey bool) (*PublicKeyCredentialCreationOptionsJSON, error) {
+	return m.WebAuthn.CreateCredentialOptions(challenge, rpID, rpName, userID, userName, userDisplayName, requireResidentKey)
+}
+
+// GetPasskeyOptions creates WebAuthn options for passkey authentication
+func (m *MFAApi) GetPasskeyOptions(challenge, rpID string, allowedCredentials []string, userVerification string) (*PublicKeyCredentialRequestOptionsJSON, error) {
+	return m.WebAuthn.GetCredentialOptions(challenge, rpID, allowedCredentials, userVerification)
+}
+
+// ParseWebAuthnClientData parses WebAuthn client data JSON
+func (m *MFAApi) ParseWebAuthnClientData(clientDataJSON string) (map[string]interface{}, error) {
+	return m.WebAuthn.ParseClientDataJSON(Base64URLString(clientDataJSON))
+}
+
+// ValidateWebAuthnClientData validates WebAuthn client data
+func (m *MFAApi) ValidateWebAuthnClientData(clientData map[string]interface{}, expectedChallenge, expectedOrigin, expectedRPID string) error {
+	return m.WebAuthn.ValidateClientData(clientData, expectedChallenge, expectedOrigin, expectedRPID)
+}
+
+// IsPasskey checks if a credential is a passkey (resident key)
+func (m *MFAApi) IsPasskey(clientExtensionResults *ClientExtensionResultsJSON) bool {
+	return m.WebAuthn.IsPasskey(clientExtensionResults)
+}
+
+// GetAuthenticatorAttachment determines the authenticator attachment type
+func (m *MFAApi) GetAuthenticatorAttachment(authenticatorData string) (string, error) {
+	return m.WebAuthn.GetAuthenticatorAttachment(authenticatorData)
 }

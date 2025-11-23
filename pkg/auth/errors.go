@@ -90,11 +90,6 @@ func NewAuthInvalidTokenError() *AuthInvalidTokenError {
 	}
 }
 
-// Standard errors
-var (
-	ErrSessionNotFound = NewAuthSessionMissingError()
-	ErrInvalidToken    = NewAuthInvalidTokenError()
-)
 
 // isRetryable checks if an error is retryable (network-related or 5xx status)
 func isRetryable(err error) bool {
@@ -123,8 +118,150 @@ func isRetryable(err error) bool {
 	return false
 }
 
+// AuthWeakPasswordError indicates a weak password was provided
+type AuthWeakPasswordError struct {
+	AuthError
+	Reasons []WeakPasswordReason
+}
+
+// NewAuthWeakPasswordError creates a new weak password error
+func NewAuthWeakPasswordError(message string, reasons []WeakPasswordReason) *AuthWeakPasswordError {
+	return &AuthWeakPasswordError{
+		AuthError: AuthError{
+			Message:    message,
+			StatusCode: http.StatusBadRequest,
+			Code:       "weak_password",
+		},
+		Reasons: reasons,
+	}
+}
+
+// IsAuthWeakPasswordError checks if an error is a weak password error
+func IsAuthWeakPasswordError(err error) bool {
+	var weakPassErr *AuthWeakPasswordError
+	return errors.As(err, &weakPassErr)
+}
+
+// AuthPKCEError indicates a PKCE-related error
+type AuthPKCEError struct {
+	AuthError
+}
+
+// NewAuthPKCEError creates a new PKCE error
+func NewAuthPKCEError(message string, code string) *AuthPKCEError {
+	if code == "" {
+		code = "pkce_error"
+	}
+	return &AuthPKCEError{
+		AuthError: AuthError{
+			Message:    message,
+			StatusCode: http.StatusBadRequest,
+			Code:       code,
+		},
+	}
+}
+
+// AuthImplicitGrantRedirectError indicates an implicit grant redirect error
+type AuthImplicitGrantRedirectError struct {
+	AuthError
+}
+
+// NewAuthImplicitGrantRedirectError creates a new implicit grant redirect error
+func NewAuthImplicitGrantRedirectError(message string) *AuthImplicitGrantRedirectError {
+	return &AuthImplicitGrantRedirectError{
+		AuthError: AuthError{
+			Message:    message,
+			StatusCode: http.StatusBadRequest,
+			Code:       "implicit_grant_redirect",
+		},
+	}
+}
+
+// IsAuthImplicitGrantRedirectError checks if an error is an implicit grant redirect error
+func IsAuthImplicitGrantRedirectError(err error) bool {
+	var implicitErr *AuthImplicitGrantRedirectError
+	return errors.As(err, &implicitErr)
+}
+
+// AuthEmailNotConfirmedError indicates email is not confirmed
+type AuthEmailNotConfirmedError struct {
+	AuthError
+}
+
+// NewAuthEmailNotConfirmedError creates a new email not confirmed error
+func NewAuthEmailNotConfirmedError() *AuthEmailNotConfirmedError {
+	return &AuthEmailNotConfirmedError{
+		AuthError: AuthError{
+			Message:    "email not confirmed",
+			StatusCode: http.StatusForbidden,
+			Code:       "email_not_confirmed",
+		},
+	}
+}
+
+// AuthPhoneNotVerifiedError indicates phone is not verified
+type AuthPhoneNotVerifiedError struct {
+	AuthError
+}
+
+// NewAuthPhoneNotVerifiedError creates a new phone not verified error
+func NewAuthPhoneNotVerifiedError() *AuthPhoneNotVerifiedError {
+	return &AuthPhoneNotVerifiedError{
+		AuthError: AuthError{
+			Message:    "phone not verified",
+			StatusCode: http.StatusForbidden,
+			Code:       "phone_not_verified",
+		},
+	}
+}
+
+// AuthRateLimitExceededError indicates rate limit was exceeded
+type AuthRateLimitExceededError struct {
+	AuthError
+}
+
+// NewAuthRateLimitExceededError creates a new rate limit exceeded error
+func NewAuthRateLimitExceededError(message string) *AuthRateLimitExceededError {
+	if message == "" {
+		message = "rate limit exceeded"
+	}
+	return &AuthRateLimitExceededError{
+		AuthError: AuthError{
+			Message:    message,
+			StatusCode: http.StatusTooManyRequests,
+			Code:       "over_request_rate_limit",
+		},
+	}
+}
+
+// Standard errors
+var (
+	ErrSessionNotFound           = NewAuthSessionMissingError()
+	ErrInvalidToken              = NewAuthInvalidTokenError()
+	ErrEmailNotConfirmed         = NewAuthEmailNotConfirmedError()
+	ErrPhoneNotVerified          = NewAuthPhoneNotVerifiedError()
+)
+
 // isAuthError checks if an error is an AuthError
 func isAuthError(err error) bool {
 	var authErr *AuthError
 	return errors.As(err, &authErr)
+}
+
+// GetErrorCode extracts the error code from an error
+func GetErrorCode(err error) string {
+	var authErr *AuthError
+	if errors.As(err, &authErr) {
+		return authErr.Code
+	}
+	return ""
+}
+
+// GetErrorStatusCode extracts the HTTP status code from an error
+func GetErrorStatusCode(err error) int {
+	var authErr *AuthError
+	if errors.As(err, &authErr) {
+		return authErr.StatusCode
+	}
+	return http.StatusInternalServerError
 }

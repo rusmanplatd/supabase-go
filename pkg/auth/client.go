@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+const (
+	errJWKSManagerNotInitialized = "JWKS manager not initialized"
+)
+
 // Client is the authentication client
 type Client struct {
 	url        string
@@ -43,6 +47,15 @@ type Client struct {
 	refreshStop   chan struct{}
 	refreshMu     sync.Mutex
 
+	// Flow configuration
+	flowType AuthFlowType
+
+	// session storage
+	sessionStorage *SessionStorage
+
+	// JWKS management
+	jwksManager *JWKSManager
+
 	// Options
 	options *ClientOptions
 }
@@ -57,21 +70,61 @@ func NewClient(url, apiKey string, options *ClientOptions) *Client {
 			PersistSession:     true,
 			DetectSessionInURL: true,
 			StorageKey:         "supabase.auth.token",
+			FlowType:           FlowTypeImplicit, // Default to implicit flow for backward compatibility
+			Lock:               NoOpLock[any],    // Default to no locking for backward compatibility
+			LockConfig:         DefaultLockConfig(),
 		}
+	}
+
+	// Set default flow type if not specified
+	if options.FlowType == "" {
+		options.FlowType = FlowTypeImplicit
+	}
+
+	// Set default lock config if not specified
+	if options.LockConfig == nil {
+		options.LockConfig = DefaultLockConfig()
+	}
+
+	// Set default lock function if not specified and locking is enabled
+	if options.Lock == nil && options.LockConfig.Enabled {
+		options.Lock = func(name string, acquireTimeout int, fn func() (any, error)) (any, error) {
+			return ExecuteWithLock[any](globalProcessLimiter, name, acquireTimeout, fn)
+		}
+	}
+
+	// Set default retry config if not specified
+	if options.RetryConfig == nil {
+		options.RetryConfig = DefaultRetryConfig()
 	}
 
 	if options.HTTPClient == nil {
 		options.HTTPClient = &http.Client{Timeout: 30 * time.Second}
 	}
 
+	// Initialize session storage
+	sessionStorage := NewSessionStorage(
+		options.Storage,
+		options.UserStorage,
+		options.StorageKey,
+		options.PersistSession,
+	)
+
+	// Initialize JWKS manager for JWT verification
+	jwksURL := url + "/.well-known/jwks.json"
+	jwksManager := NewJWKSManager(jwksURL, options.StorageKey, options.HTTPClient)
+
 	client := &Client{
-		url:           url,
-		apiKey:        apiKey,
-		httpClient:    options.HTTPClient,
-		headers:       options.Headers,
-		subscriptions: make(map[string]*Subscription),
-		refreshStop:   make(chan struct{}),
-		options:       options,
+		url:            url,
+		apiKey:         apiKey,
+		httpClient:     options.HTTPClient,
+		headers:        options.Headers,
+		subscriptions:  make(map[string]*Subscription),
+		refreshStop:    make(chan struct{}),
+		options:        options,
+		flowType:       options.FlowType,
+		sessionStorage: sessionStorage,
+		jwksManager:    jwksManager,
 	}
 
 	// Initialize Admin API
@@ -81,7 +134,10 @@ func NewClient(url, apiKey string, options *ClientOptions) *Client {
 	}
 
 	// Initialize MFA API
-	client.MFA = &MFAApi{client: client}
+	client.MFA = &MFAApi{
+		client:   client,
+		WebAuthn: NewWebAuthn(client),
+	}
 
 	// Initialize OAuth Server API
 	client.OAuth = &OAuthServerApi{client: client}
@@ -95,6 +151,45 @@ func NewClient(url, apiKey string, options *ClientOptions) *Client {
 	}
 
 	return client
+}
+
+// GetFlowType returns the configured OAuth flow type
+func (c *Client) GetFlowType() AuthFlowType {
+	return c.flowType
+}
+
+// IsPKCEFlow returns true if the client is configured for PKCE flow
+func (c *Client) IsPKCEFlow() bool {
+	return c.flowType == FlowTypePKCE
+}
+
+// GeneratePKCEParamsIfNeeded generates PKCE parameters if the flow type is PKCE
+func (c *Client) GeneratePKCEParamsIfNeeded() (*PKCEParams, error) {
+	if !c.IsPKCEFlow() {
+		return nil, nil
+	}
+	return GeneratePKCEParams()
+}
+
+// GenerateCodeChallengeAndMethod generates code challenge and method for PKCE flow
+// This follows the JavaScript implementation pattern
+func (c *Client) GenerateCodeChallengeAndMethod() (string, string, error) {
+	if !c.IsPKCEFlow() {
+		return "", "", nil
+	}
+
+	pkceParams, err := GeneratePKCEParams()
+	if err != nil {
+		return "", "", err
+	}
+
+	// Store the code verifier for later use during code exchange
+	key := c.options.StorageKey + "-code-verifier"
+	if err := storeCodeVerifier(c.options.Storage, key, pkceParams.CodeVerifier); err != nil {
+		return "", "", fmt.Errorf("failed to store code verifier: %w", err)
+	}
+
+	return pkceParams.CodeChallenge, pkceParams.Method, nil
 }
 
 // SignUp creates a new user
@@ -136,13 +231,40 @@ func (c *Client) SignInWithPassword(email, password string) (*AuthTokenResponseP
 		return nil, err
 	}
 
+	// Parse response with error handling and weak password detection
+	parsedResp, err := parseAPIResponse(resp, 200)
+	if err != nil {
+		// If we get a weak password error, we should still continue and return the session
+		if IsAuthWeakPasswordError(err) {
+			// Try to parse the session/user info from the response anyway
+			var result struct {
+				User         *User         `json:"user,omitempty"`
+				Session      *Session      `json:"session,omitempty"`
+				WeakPassword *WeakPassword `json:"weak_password,omitempty"`
+			}
+			if json.Unmarshal(resp, &result) == nil {
+				// Extract weak password info if available
+				weakPassword, _ := ExtractWeakPasswordFromResponse(resp)
+				weakPassErr := err.(*AuthWeakPasswordError)
+				return &AuthTokenResponsePassword{
+					User:         result.User,
+					Session:      result.Session,
+					WeakPassword: weakPassword,
+					Error:        &weakPassErr.AuthError,
+				}, nil
+			}
+			return nil, err
+		}
+		return nil, err
+	}
+
 	// Parse response which may include weak_password field
 	var result struct {
 		User         *User         `json:"user,omitempty"`
 		Session      *Session      `json:"session,omitempty"`
 		WeakPassword *WeakPassword `json:"weak_password,omitempty"`
 	}
-	if err := json.Unmarshal(resp, &result); err != nil {
+	if err := json.Unmarshal(parsedResp, &result); err != nil {
 		return nil, err
 	}
 
@@ -247,16 +369,26 @@ func (c *Client) GetSession() (*Session, error) {
 	c.sessionMu.RLock()
 	defer c.sessionMu.RUnlock()
 
-	if c.currentSession == nil {
-		return nil, ErrSessionNotFound
+	// If we have an in-memory session, check if it's valid
+	if c.currentSession != nil {
+		// Check if session is expired
+		if time.Now().Unix() > c.currentSession.ExpiresAt {
+			c.clearSession()
+			return nil, ErrInvalidToken
+		}
+		return c.currentSession, nil
 	}
 
-	// Check if session is expired
-	if time.Now().Unix() > c.currentSession.ExpiresAt {
-		return nil, ErrInvalidToken
+	// Try to load session from storage
+	if c.sessionStorage != nil {
+		session, err := c.sessionStorage.GetSession()
+		if err == nil {
+			c.currentSession = session
+			return session, nil
+		}
 	}
 
-	return c.currentSession, nil
+	return nil, ErrSessionNotFound
 }
 
 // GetUser returns the current user
@@ -714,7 +846,7 @@ func (c *Client) OnAuthStateChange(callback func(event AuthChangeEvent, session 
 // Helper methods
 
 func (c *Client) request(method, path string, body interface{}) ([]byte, error) {
-	return c.requestWithAuth(method, path, body, "")
+	return c.requestWithRetry(method, path, body, "")
 }
 
 func (c *Client) requestWithAuth(method, path string, body interface{}, token string) ([]byte, error) {
@@ -770,15 +902,187 @@ func (c *Client) requestWithAuth(method, path string, body interface{}, token st
 }
 
 func (c *Client) saveSession(session *Session) {
-	c.sessionMu.Lock()
-	c.currentSession = session
-	c.sessionMu.Unlock()
+	c.WithLock("session-save", 5000, func() error {
+		c.sessionMu.Lock()
+		defer c.sessionMu.Unlock()
+
+		c.currentSession = session
+
+		// Save to session storage
+		if c.sessionStorage != nil {
+			if err := c.sessionStorage.SaveSession(session); err != nil {
+				// Log error but don't fail the operation
+				if c.options != nil && c.options.Logger != nil {
+					c.options.Logger.Printf("Failed to save session to storage: %v", err)
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func (c *Client) clearSession() {
-	c.sessionMu.Lock()
-	c.currentSession = nil
-	c.sessionMu.Unlock()
+	c.WithLock("session-clear", 5000, func() error {
+		c.sessionMu.Lock()
+		defer c.sessionMu.Unlock()
+
+		c.currentSession = nil
+
+		// Clear from session storage
+		if c.sessionStorage != nil {
+			if err := c.sessionStorage.ClearSession(); err != nil {
+				// Log error but don't fail the operation
+				if c.options != nil && c.options.Logger != nil {
+					c.options.Logger.Printf("Failed to clear session from storage: %v", err)
+				}
+			}
+		}
+		return nil
+	})
+}
+
+// UpdateUserInStorage updates only the user data in storage
+func (c *Client) UpdateUserInStorage(user *User) error {
+	if c.sessionStorage != nil {
+		return c.sessionStorage.UpdateUser(user)
+	}
+	return nil
+}
+
+// GetTokensFromStorage retrieves only token data from storage
+func (c *Client) GetTokensFromStorage() (map[string]interface{}, error) {
+	if c.sessionStorage != nil {
+		return c.sessionStorage.GetTokens()
+	}
+	return nil, ErrSessionNotFound
+}
+
+// GetUserFromStorage retrieves only user data from storage
+func (c *Client) GetUserFromStorage() (*User, error) {
+	if c.sessionStorage != nil {
+		return c.sessionStorage.GetUser()
+	}
+	return nil, ErrSessionNotFound
+}
+
+// GetJWKS retrieves the JSON Web Key Set for JWT verification
+func (c *Client) GetJWKS() (*JWKS, error) {
+	if c.jwksManager != nil {
+		return c.jwksManager.GetJWKS()
+	}
+	return nil, fmt.Errorf(errJWKSManagerNotInitialized)
+}
+
+// GetJWKByKeyID retrieves a specific JSON Web Key by its key ID
+func (c *Client) GetJWKByKeyID(kid string) (*JWK, error) {
+	if c.jwksManager != nil {
+		return c.jwksManager.GetKeyByID(kid)
+	}
+	return nil, fmt.Errorf(errJWKSManagerNotInitialized)
+}
+
+// RefreshJWKS forces a refresh of the JWKS cache
+func (c *Client) RefreshJWKS() (*JWKS, error) {
+	if c.jwksManager != nil {
+		return c.jwksManager.RefreshCache()
+	}
+	return nil, fmt.Errorf(errJWKSManagerNotInitialized)
+}
+
+// GetJWKSCacheInfo returns information about the current JWKS cache state
+func (c *Client) GetJWKSCacheInfo() (*JWKSCache, bool) {
+	if c.jwksManager != nil {
+		return c.jwksManager.GetCacheInfo()
+	}
+	return nil, false
+}
+
+// IsJWKSCacheExpired checks if the JWKS cache is expired
+func (c *Client) IsJWKSCacheExpired() bool {
+	if c.jwksManager != nil {
+		return c.jwksManager.IsCacheExpired()
+	}
+	return true
+}
+
+// WithLock executes a function with the client's lock configuration
+func (c *Client) WithLock(name string, acquireTimeout int, fn func() error) error {
+	if c.options.Lock == nil || !c.options.LockConfig.Enabled {
+		return fn()
+	}
+
+	timeout := acquireTimeout
+	if timeout <= 0 && c.options.LockConfig.DefaultTimeout > 0 {
+		timeout = int(c.options.LockConfig.DefaultTimeout.Milliseconds())
+	}
+
+	_, err := c.options.Lock(name, timeout, func() (any, error) {
+		return nil, fn()
+	})
+	return err
+}
+
+// AcquireLock acquires a named lock and returns a release function
+func (c *Client) AcquireLock(name string, acquireTimeout int) (func() error, error) {
+	if c.options.Lock == nil || !c.options.LockConfig.Enabled {
+		return func() error { return nil }, nil
+	}
+
+	timeout := acquireTimeout
+	if timeout <= 0 && c.options.LockConfig.DefaultTimeout > 0 {
+		timeout = int(c.options.LockConfig.DefaultTimeout.Milliseconds())
+	}
+
+	releaseFunc, err := globalProcessLimiter.AcquireLock(name, timeout)
+	if err != nil {
+		return nil, err
+	}
+
+	return func() error {
+		if releaseFunc != nil {
+			releaseFunc()
+		}
+		return nil
+	}, nil
+}
+
+// TryLock attempts to acquire a lock without waiting
+func (c *Client) TryLock(name string) (func() error, bool) {
+	if c.options.Lock == nil || !c.options.LockConfig.Enabled {
+		return func() error { return nil }, true
+	}
+
+	releaseFunc, acquired := globalProcessLimiter.TryLock(name)
+	if !acquired {
+		return nil, false
+	}
+
+	return func() error {
+		if releaseFunc != nil {
+			releaseFunc()
+		}
+		return nil
+	}, true
+}
+
+// GetLockInfo returns information about current locks
+func (c *Client) GetLockInfo() map[string]LockInfo {
+	return globalProcessLimiter.GetLockInfo()
+}
+
+// ClearLocks clears all locks (use with caution)
+func (c *Client) ClearLocks() {
+	globalProcessLimiter.ClearLocks()
+}
+
+// IsLockEnabled returns true if locking is enabled
+func (c *Client) IsLockEnabled() bool {
+	return c.options.LockConfig != nil && c.options.LockConfig.Enabled
+}
+
+// GetLockConfig returns the current lock configuration
+func (c *Client) GetLockConfig() *LockConfig {
+	return c.options.LockConfig
 }
 
 func (c *Client) notifyAuthChange(event AuthChangeEvent, session *Session) {

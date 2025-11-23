@@ -3,7 +3,6 @@ package auth
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"time"
 )
 
@@ -82,34 +81,51 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// requestWithRetry makes an HTTP request with exponential backoff retry logic
+// requestWithRetry makes an HTTP request with configurable retry logic
 func (c *Client) requestWithRetry(method, path string, body interface{}, token string) ([]byte, error) {
-	maxRetries := 3
+	// Use configured retry settings or fall back to defaults
+	config := c.options.RetryConfig
+	if config == nil {
+		config = DefaultRetryConfig()
+	}
+
+	maxAttempts := config.MaxAttempts
+	retryableFunc := config.RetryableFunc
+	if retryableFunc == nil {
+		retryableFunc = isRetryable
+	}
+
 	var lastErr error
 
-	for attempt := 0; attempt < maxRetries; attempt++ {
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		resp, err := c.requestWithAuth(method, path, body, token)
 		if err == nil {
+			// Log successful retry if this wasn't the first attempt
+			if attempt > 1 {
+				c.debug("request succeeded on attempt %d/%d", attempt, maxAttempts)
+			}
 			return resp, nil
 		}
 
 		// Check if error is retryable
-		if !isRetryable(err) {
+		if !retryableFunc(err) {
+			c.debug("request failed with non-retryable error: %v", err)
 			return nil, err
 		}
 
 		lastErr = err
 
 		// Don't sleep on last attempt
-		if attempt < maxRetries-1 {
-			backoff := time.Duration(200*math.Pow(2, float64(attempt))) * time.Millisecond
-			c.debug("request failed (attempt %d/%d), retrying in %v: %v", attempt+1, maxRetries, backoff, err)
-			time.Sleep(backoff)
+		if attempt < maxAttempts {
+			// Calculate backoff duration using the configured settings
+			backoffDuration := calculateBackoff(attempt-1, config)
+			c.debug("request failed (attempt %d/%d), retrying in %v: %v", attempt, maxAttempts, backoffDuration, err)
+			time.Sleep(backoffDuration)
 		}
 	}
 
-	c.debug("request failed after %d attempts", maxRetries)
-	return nil, NewAuthRetryableError(fmt.Sprintf("request failed after %d attempts: %v", maxRetries, lastErr), maxRetries)
+	c.debug("request failed after %d attempts", maxAttempts)
+	return nil, NewAuthRetryableError(fmt.Sprintf("request failed after %d attempts: %v", maxAttempts, lastErr), maxAttempts)
 }
 
 // debug logs a debug message if debug mode is enabled
