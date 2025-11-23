@@ -18,17 +18,19 @@ This document provides a comprehensive comparison between the JavaScript (`@supa
 ## Architecture Overview
 
 ### JavaScript (TypeScript)
+
 ```typescript
-import { AuthClient } from '@supabase/auth-js'
+import { AuthClient } from "@supabase/auth-js";
 
 export class SupabaseAuthClient extends AuthClient {
   constructor(options: SupabaseAuthClientOptions) {
-    super(options)
+    super(options);
   }
 }
 ```
 
 **Characteristics:**
+
 - Class-based inheritance from `AuthClient`
 - Promise-based async/await API
 - Browser and Node.js compatible
@@ -36,18 +38,19 @@ export class SupabaseAuthClient extends AuthClient {
 - Automatic token refresh using timers
 
 ### Golang
+
 ```go
 type Client struct {
     url        string
     apiKey     string
     httpClient *http.Client
     headers    map[string]string
-    
+
     Admin *AdminAPI
     MFA   *MFAApi
     OAuth *OAuthServerApi
     Web3  *Web3Api
-    
+
     currentSession *Session
     sessionMu      sync.RWMutex
     subscriptions  map[string]*Subscription
@@ -56,6 +59,7 @@ type Client struct {
 ```
 
 **Characteristics:**
+
 - Struct-based composition pattern
 - Synchronous API with explicit error returns
 - Thread-safe session management using mutexes
@@ -67,18 +71,20 @@ type Client struct {
 ### Sign Up
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signUp({
-  email: 'user@example.com',
-  password: 'password123',
+  email: "user@example.com",
+  password: "password123",
   options: {
-    data: { name: 'John Doe' },
-    emailRedirectTo: 'https://example.com/confirm'
-  }
-})
+    data: { name: "John Doe" },
+    emailRedirectTo: "https://example.com/confirm",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.SignUp("user@example.com", "password123", &auth.SignUpOptions{
     Data: map[string]interface{}{
@@ -91,19 +97,21 @@ authResp, err := client.SignUp("user@example.com", "password123", &auth.SignUpOp
 ### Sign In with Password
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signInWithPassword({
-  email: 'user@example.com',
-  password: 'password123'
-})
+  email: "user@example.com",
+  password: "password123",
+});
 
 // Weak password detection
 if (data.weak_password) {
-  console.log('Weak password reasons:', data.weak_password.reasons)
+  console.log("Weak password reasons:", data.weak_password.reasons);
 }
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.SignInWithPassword("user@example.com", "password123")
 if err != nil {
@@ -119,17 +127,19 @@ if authResp.WeakPassword != nil {
 ### Sign In with OAuth
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signInWithOAuth({
-  provider: 'google',
+  provider: "google",
   options: {
-    redirectTo: 'https://example.com/callback',
-    scopes: 'email profile'
-  }
-})
+    redirectTo: "https://example.com/callback",
+    scopes: "email profile",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 oauthResp, err := client.SignInWithOAuth("google", &auth.OAuthOptions{
     RedirectTo: "https://example.com/callback",
@@ -140,15 +150,17 @@ oauthResp, err := client.SignInWithOAuth("google", &auth.OAuthOptions{
 ### Sign In Anonymously
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signInAnonymously({
   options: {
-    data: { anonymous_id: 'temp-123' }
-  }
-})
+    data: { anonymous_id: "temp-123" },
+  },
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.SignInAnonymously(&auth.AnonymousOptions{
     Data: map[string]interface{}{
@@ -160,18 +172,20 @@ authResp, err := client.SignInAnonymously(&auth.AnonymousOptions{
 ### Sign Out
 
 #### JavaScript
+
 ```javascript
 // Global sign out (all sessions)
-await client.auth.signOut()
+await client.auth.signOut();
 
 // Local sign out (current session only)
-await client.auth.signOut({ scope: 'local' })
+await client.auth.signOut({ scope: "local" });
 
 // Sign out other sessions
-await client.auth.signOut({ scope: 'others' })
+await client.auth.signOut({ scope: "others" });
 ```
 
 #### Golang
+
 ```go
 // Global sign out (all sessions)
 err := client.SignOut(nil)
@@ -192,17 +206,19 @@ err := client.SignOut(&auth.SignOutOptions{
 ### Enroll TOTP
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.mfa.enroll({
-  factorType: 'totp',
-  friendlyName: 'My Authenticator'
-})
+  factorType: "totp",
+  friendlyName: "My Authenticator",
+});
 
-console.log('QR Code:', data.totp.qr_code)
-console.log('Secret:', data.totp.secret)
+console.log("QR Code:", data.totp.qr_code);
+console.log("Secret:", data.totp.secret);
 ```
 
 #### Golang
+
 ```go
 enrollResp, err := client.MFA.Enroll(auth.MFAEnrollTOTPParams{
     FactorType:   auth.FactorTypeTOTP,
@@ -217,21 +233,23 @@ fmt.Println("Secret:", totpResp.TOTP.Secret)
 ### Challenge and Verify
 
 #### JavaScript
+
 ```javascript
 // Create challenge
 const { data: challenge } = await client.auth.mfa.challenge({
-  factorId: 'factor-id'
-})
+  factorId: "factor-id",
+});
 
 // Verify with code
 const { data, error } = await client.auth.mfa.verify({
-  factorId: 'factor-id',
+  factorId: "factor-id",
   challengeId: challenge.id,
-  code: '123456'
-})
+  code: "123456",
+});
 ```
 
 #### Golang
+
 ```go
 // Create challenge
 challengeResp, err := client.MFA.Challenge(auth.MFAChallengeTOTPParams{
@@ -251,26 +269,29 @@ verifyResp, err := client.MFA.Verify(auth.MFAVerifyTOTPParams{
 ### MFA Factor Types
 
 Both implementations support:
+
 - **TOTP** (Time-based One-Time Password)
 - **Phone** (SMS-based verification)
 - **WebAuthn** (Hardware security keys, biometrics)
 
 #### JavaScript
+
 ```javascript
 // Phone MFA
 await client.auth.mfa.enroll({
-  factorType: 'phone',
-  phone: '+1234567890'
-})
+  factorType: "phone",
+  phone: "+1234567890",
+});
 
 // WebAuthn MFA
 await client.auth.mfa.enroll({
-  factorType: 'webauthn',
-  friendlyName: 'YubiKey'
-})
+  factorType: "webauthn",
+  friendlyName: "YubiKey",
+});
 ```
 
 #### Golang
+
 ```go
 // Phone MFA
 client.MFA.Enroll(auth.MFAEnrollPhoneParams{
@@ -291,19 +312,21 @@ client.MFA.Enroll(auth.MFAEnrollWebAuthnParams{
 ### Ethereum (SIWE - Sign-In with Ethereum)
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signInWithEthereum({
   wallet: ethereumWallet,
-  statement: 'Sign in to MyApp',
+  statement: "Sign in to MyApp",
   options: {
     chainId: 1,
-    domain: 'example.com',
-    uri: 'https://example.com'
-  }
-})
+    domain: "example.com",
+    uri: "https://example.com",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := auth.SignInWithEthereum(client, &auth.EthereumWeb3Credentials{
     Wallet:    ethereumWallet,
@@ -319,18 +342,20 @@ authResp, err := auth.SignInWithEthereum(client, &auth.EthereumWeb3Credentials{
 ### Solana (SIWS - Sign-In with Solana)
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.signInWithSolana({
   wallet: solanaWallet,
-  statement: 'Sign in to MyApp',
+  statement: "Sign in to MyApp",
   options: {
-    chainId: 'mainnet-beta',
-    domain: 'example.com'
-  }
-})
+    chainId: "mainnet-beta",
+    domain: "example.com",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := auth.SignInWithSolana(client, &auth.SolanaWeb3Credentials{
     Wallet:    solanaWallet,
@@ -345,6 +370,7 @@ authResp, err := auth.SignInWithSolana(client, &auth.SolanaWeb3Credentials{
 ### Web3 Message Signing
 
 Both implementations support:
+
 - **Automatic wallet integration** - Wallet handles signing
 - **Manual message signing** - Pre-signed message verification
 - **SIWE/SIWS message generation** - Standard-compliant message formats
@@ -355,15 +381,17 @@ Both implementations support:
 ### Link Identity
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.linkIdentity({
-  provider: 'google',
-  token: 'id-token-from-provider',
-  nonce: 'optional-nonce'
-})
+  provider: "google",
+  token: "id-token-from-provider",
+  nonce: "optional-nonce",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.LinkIdentity(&auth.LinkIdentityCredentials{
     Provider: "google",
@@ -375,14 +403,16 @@ authResp, err := client.LinkIdentity(&auth.LinkIdentityCredentials{
 ### Unlink Identity
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.unlinkIdentity({
-  id: 'identity-id',
-  provider: 'google'
-})
+  id: "identity-id",
+  provider: "google",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.UnlinkIdentity(&auth.UserIdentity{
     ID:       "identity-id",
@@ -393,11 +423,16 @@ authResp, err := client.UnlinkIdentity(&auth.UserIdentity{
 ### Get Identities
 
 #### JavaScript
+
 ```javascript
-const { data: { identities }, error } = await client.auth.getUserIdentities()
+const {
+  data: { identities },
+  error,
+} = await client.auth.getUserIdentities();
 ```
 
 #### Golang
+
 ```go
 identities, err := client.GetIdentities()
 ```
@@ -407,16 +442,18 @@ identities, err := client.GetIdentities()
 ### Update User Attributes
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.updateUser({
   data: {
-    name: 'John Doe',
-    avatar_url: 'https://example.com/avatar.jpg'
-  }
-})
+    name: "John Doe",
+    avatar_url: "https://example.com/avatar.jpg",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 userResp, err := client.UpdateUser(&auth.UserAttributes{
     Data: map[string]interface{}{
@@ -429,16 +466,18 @@ userResp, err := client.UpdateUser(&auth.UserAttributes{
 ### Update Email
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.updateUser({
-  email: 'newemail@example.com',
+  email: "newemail@example.com",
   options: {
-    emailRedirectTo: 'https://example.com/confirm'
-  }
-})
+    emailRedirectTo: "https://example.com/confirm",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 userResp, err := client.UpdateEmail("newemail@example.com", &auth.UpdateEmailOptions{
     RedirectTo:   "https://example.com/confirm",
@@ -449,16 +488,18 @@ userResp, err := client.UpdateEmail("newemail@example.com", &auth.UpdateEmailOpt
 ### Update Phone
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.updateUser({
-  phone: '+1234567890',
+  phone: "+1234567890",
   options: {
-    channel: 'sms'
-  }
-})
+    channel: "sms",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 userResp, err := client.UpdatePhone("+1234567890", &auth.UpdatePhoneOptions{
     Channel:      "sms",
@@ -471,16 +512,15 @@ userResp, err := client.UpdatePhone("+1234567890", &auth.UpdatePhoneOptions{
 ### Reset Password for Email
 
 #### JavaScript
+
 ```javascript
-const { error } = await client.auth.resetPasswordForEmail(
-  'user@example.com',
-  {
-    redirectTo: 'https://example.com/reset-password'
-  }
-)
+const { error } = await client.auth.resetPasswordForEmail("user@example.com", {
+  redirectTo: "https://example.com/reset-password",
+});
 ```
 
 #### Golang
+
 ```go
 err := client.ResetPasswordForEmail("user@example.com", &auth.ResetPasswordOptions{
     RedirectTo:   "https://example.com/reset-password",
@@ -491,11 +531,13 @@ err := client.ResetPasswordForEmail("user@example.com", &auth.ResetPasswordOptio
 ### Reauthenticate
 
 #### JavaScript
+
 ```javascript
-const { data, error } = await client.auth.reauthenticate()
+const { data, error } = await client.auth.reauthenticate();
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.Reauthenticate()
 ```
@@ -505,15 +547,17 @@ authResp, err := client.Reauthenticate()
 ### Verify OTP
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.verifyOtp({
-  email: 'user@example.com',
-  token: '123456',
-  type: 'email'
-})
+  email: "user@example.com",
+  token: "123456",
+  type: "email",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.VerifyOTP(&auth.VerifyOTPParams{
     Email: "user@example.com",
@@ -525,14 +569,16 @@ authResp, err := client.VerifyOTP(&auth.VerifyOTPParams{
 ### Verify Token Hash
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.verifyOtp({
-  token_hash: 'hash-from-email-link',
-  type: 'email'
-})
+  token_hash: "hash-from-email-link",
+  type: "email",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.VerifyTokenHash(&auth.VerifyTokenHashParams{
     TokenHash: "hash-from-email-link",
@@ -543,14 +589,16 @@ authResp, err := client.VerifyTokenHash(&auth.VerifyTokenHashParams{
 ### Resend Confirmation
 
 #### JavaScript
+
 ```javascript
 const { error } = await client.auth.resend({
-  type: 'signup',
-  email: 'user@example.com'
-})
+  type: "signup",
+  email: "user@example.com",
+});
 ```
 
 #### Golang
+
 ```go
 err := client.Resend(&auth.ResendParams{
     Type:  "signup",
@@ -563,14 +611,16 @@ err := client.Resend(&auth.ResendParams{
 ### Generate PKCE Parameters
 
 #### JavaScript
-```javascript
-import { generatePKCEVerifier, generatePKCEChallenge } from '@supabase/auth-js'
 
-const verifier = generatePKCEVerifier()
-const challenge = await generatePKCEChallenge(verifier)
+```javascript
+import { generatePKCEVerifier, generatePKCEChallenge } from "@supabase/auth-js";
+
+const verifier = generatePKCEVerifier();
+const challenge = await generatePKCEChallenge(verifier);
 ```
 
 #### Golang
+
 ```go
 pkceParams, err := auth.GeneratePKCEParams()
 if err != nil {
@@ -585,11 +635,13 @@ fmt.Println("Method:", pkceParams.Method) // "S256"
 ### Exchange Code for Session
 
 #### JavaScript
+
 ```javascript
-const { data, error } = await client.auth.exchangeCodeForSession(authCode)
+const { data, error } = await client.auth.exchangeCodeForSession(authCode);
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.ExchangeCodeForSession("auth-code-from-callback")
 ```
@@ -597,14 +649,16 @@ authResp, err := client.ExchangeCodeForSession("auth-code-from-callback")
 ### Set Session from Tokens
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.setSession({
-  access_token: 'access-token',
-  refresh_token: 'refresh-token'
-})
+  access_token: "access-token",
+  refresh_token: "refresh-token",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.SetSession("access-token", "refresh-token")
 ```
@@ -614,13 +668,15 @@ authResp, err := client.SetSession("access-token", "refresh-token")
 ### Get Authorization Details
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.oauth.getAuthorizationDetails({
-  challenge: 'oauth-challenge'
-})
+  challenge: "oauth-challenge",
+});
 ```
 
 #### Golang
+
 ```go
 details, err := client.OAuth.GetAuthorizationDetails("oauth-challenge")
 ```
@@ -628,14 +684,16 @@ details, err := client.OAuth.GetAuthorizationDetails("oauth-challenge")
 ### Approve Authorization
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.oauth.approveAuthorization({
-  challenge: 'oauth-challenge',
-  scope: ['email', 'profile']
-})
+  challenge: "oauth-challenge",
+  scope: ["email", "profile"],
+});
 ```
 
 #### Golang
+
 ```go
 consentResp, err := client.OAuth.ApproveAuthorization(auth.OAuthConsentParams{
     Challenge: "oauth-challenge",
@@ -646,13 +704,15 @@ consentResp, err := client.OAuth.ApproveAuthorization(auth.OAuthConsentParams{
 ### Deny Authorization
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.oauth.denyAuthorization({
-  challenge: 'oauth-challenge'
-})
+  challenge: "oauth-challenge",
+});
 ```
 
 #### Golang
+
 ```go
 consentResp, err := client.OAuth.DenyAuthorization("oauth-challenge")
 ```
@@ -660,11 +720,13 @@ consentResp, err := client.OAuth.DenyAuthorization("oauth-challenge")
 ### List OAuth Grants
 
 #### JavaScript
+
 ```javascript
-const { data, error } = await client.auth.oauth.listGrants()
+const { data, error } = await client.auth.oauth.listGrants();
 ```
 
 #### Golang
+
 ```go
 grantsResp, err := client.OAuth.ListGrants()
 ```
@@ -672,13 +734,15 @@ grantsResp, err := client.OAuth.ListGrants()
 ### Revoke OAuth Grant
 
 #### JavaScript
+
 ```javascript
 const { error } = await client.auth.oauth.revokeGrant({
-  grantId: 'grant-id'
-})
+  grantId: "grant-id",
+});
 ```
 
 #### Golang
+
 ```go
 revokeResp, err := client.OAuth.RevokeGrant(auth.OAuthRevokeGrantParams{
     GrantID: "grant-id",
@@ -690,18 +754,20 @@ revokeResp, err := client.OAuth.RevokeGrant(auth.OAuthRevokeGrantParams{
 ### Generate Auth Link
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.generateLink({
-  type: 'signup',
-  email: 'user@example.com',
-  password: 'password123',
+  type: "signup",
+  email: "user@example.com",
+  password: "password123",
   options: {
-    redirectTo: 'https://example.com/confirm'
-  }
-})
+    redirectTo: "https://example.com/confirm",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 linkResp, err := client.Admin.GenerateLink(&auth.GenerateLinkParams{
     Type:       "signup",
@@ -717,17 +783,19 @@ fmt.Println("Email OTP:", linkResp.EmailOTP)
 ### Invite User by Email
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.inviteUserByEmail(
-  'user@example.com',
+  "user@example.com",
   {
-    redirectTo: 'https://example.com/welcome',
-    data: { role: 'admin' }
+    redirectTo: "https://example.com/welcome",
+    data: { role: "admin" },
   }
-)
+);
 ```
 
 #### Golang
+
 ```go
 userResp, err := client.Admin.InviteUserByEmail("user@example.com", &auth.InviteOptions{
     RedirectTo: "https://example.com/welcome",
@@ -740,18 +808,17 @@ userResp, err := client.Admin.InviteUserByEmail("user@example.com", &auth.Invite
 ### Update User by ID (Admin)
 
 #### JavaScript
+
 ```javascript
-const { data, error } = await client.auth.admin.updateUserById(
-  'user-id',
-  {
-    email: 'newemail@example.com',
-    user_metadata: { name: 'New Name' },
-    app_metadata: { role: 'admin' }
-  }
-)
+const { data, error } = await client.auth.admin.updateUserById("user-id", {
+  email: "newemail@example.com",
+  user_metadata: { name: "New Name" },
+  app_metadata: { role: "admin" },
+});
 ```
 
 #### Golang
+
 ```go
 userResp, err := client.Admin.UpdateUserById("user-id", &auth.AdminUserAttributes{
     Email: "newemail@example.com",
@@ -769,13 +836,15 @@ userResp, err := client.Admin.UpdateUserById("user-id", &auth.AdminUserAttribute
 #### List User's MFA Factors (Admin)
 
 ##### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.mfa.listFactors({
-  userId: 'user-id'
-})
+  userId: "user-id",
+});
 ```
 
 ##### Golang
+
 ```go
 factorsResp, err := client.Admin.MFA.ListFactors(auth.AuthMFAAdminListFactorsParams{
     UserID: "user-id",
@@ -785,14 +854,16 @@ factorsResp, err := client.Admin.MFA.ListFactors(auth.AuthMFAAdminListFactorsPar
 #### Delete MFA Factor (Admin)
 
 ##### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.mfa.deleteFactor({
-  userId: 'user-id',
-  factorId: 'factor-id'
-})
+  userId: "user-id",
+  factorId: "factor-id",
+});
 ```
 
 ##### Golang
+
 ```go
 deleteResp, err := client.Admin.MFA.DeleteFactor(auth.AuthMFAAdminDeleteFactorParams{
     UserID: "user-id",
@@ -807,17 +878,19 @@ deleteResp, err := client.Admin.MFA.DeleteFactor(auth.AuthMFAAdminDeleteFactorPa
 Both implementations support automatic retry logic for transient failures.
 
 #### JavaScript
+
 ```javascript
 // Automatic retry built into the client
 const client = createClient(url, key, {
   auth: {
     retryAttempts: 3,
-    retryDelay: 200 // milliseconds
-  }
-})
+    retryDelay: 200, // milliseconds
+  },
+});
 ```
 
 #### Golang
+
 ```go
 // Retry logic available via requestWithRetry
 // Automatically retries on network errors with exponential backoff
@@ -828,6 +901,7 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ```
 
 **Retry Strategy:**
+
 - **Max Retries:** 3 attempts
 - **Initial Delay:** 200ms
 - **Backoff:** Exponential (200ms, 400ms, 800ms)
@@ -836,17 +910,19 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ### Debug Logging
 
 #### JavaScript
+
 ```javascript
 const client = createClient(url, key, {
   auth: {
-    debug: true
-  }
-})
+    debug: true,
+  },
+});
 
 // Logs will appear in console
 ```
 
 #### Golang
+
 ```go
 import "log"
 
@@ -865,6 +941,7 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ```
 
 **Debug Output Includes:**
+
 - Session save/load operations
 - Auto-refresh events
 - Retry attempts
@@ -873,30 +950,38 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ### Storage Persistence
 
 #### JavaScript
+
 ```javascript
 // Browser - localStorage (default)
 const client = createClient(url, key, {
   auth: {
     storage: window.localStorage,
-    storageKey: 'my-app-auth'
-  }
-})
+    storageKey: "my-app-auth",
+  },
+});
 
 // Custom storage
 class CustomStorage {
-  async getItem(key) { /* ... */ }
-  async setItem(key, value) { /* ... */ }
-  async removeItem(key) { /* ... */ }
+  async getItem(key) {
+    /* ... */
+  }
+  async setItem(key, value) {
+    /* ... */
+  }
+  async removeItem(key) {
+    /* ... */
+  }
 }
 
 const client = createClient(url, key, {
   auth: {
-    storage: new CustomStorage()
-  }
-})
+    storage: new CustomStorage(),
+  },
+});
 ```
 
 #### Golang
+
 ```go
 // Custom storage implementation
 type CustomStorage struct{}
@@ -926,12 +1011,14 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ### Client Lifecycle Management
 
 #### JavaScript
+
 ```javascript
 // No explicit cleanup needed
 // Auto-refresh stops when client is garbage collected
 ```
 
 #### Golang
+
 ```go
 // Proper cleanup to stop goroutines
 client := auth.NewClient(url, key, nil)
@@ -947,13 +1034,15 @@ defer client.Close()
 ### Authorization Code Exchange
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.oauth.exchangeCodeForSession({
-  authCode: 'auth-code-from-callback'
-})
+  authCode: "auth-code-from-callback",
+});
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.OAuth.ExchangeCodeForSession(&auth.OAuthExchangeCodeParams{
     AuthCode: "auth-code-from-callback",
@@ -963,14 +1052,16 @@ authResp, err := client.OAuth.ExchangeCodeForSession(&auth.OAuthExchangeCodePara
 ### Revoke Token
 
 #### JavaScript
+
 ```javascript
 await client.auth.oauth.revokeToken({
-  token: 'access-token',
-  tokenTypeHint: 'access_token'
-})
+  token: "access-token",
+  tokenTypeHint: "access_token",
+});
 ```
 
 #### Golang
+
 ```go
 err := client.OAuth.RevokeToken(&auth.OAuthRevokeTokenParams{
     Token:         "access-token",
@@ -983,16 +1074,18 @@ err := client.OAuth.RevokeToken(&auth.OAuthRevokeTokenParams{
 ### Create User
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.createUser({
-  email: 'user@example.com',
-  password: 'password123',
+  email: "user@example.com",
+  password: "password123",
   email_confirm: true,
-  user_metadata: { name: 'John Doe' }
-})
+  user_metadata: { name: "John Doe" },
+});
 ```
 
 #### Golang
+
 ```go
 user, err := client.Admin.CreateUser(&auth.AdminCreateUserRequest{
     Email:         "user@example.com",
@@ -1007,11 +1100,13 @@ user, err := client.Admin.CreateUser(&auth.AdminCreateUserRequest{
 ### Delete User
 
 #### JavaScript
+
 ```javascript
-await client.auth.admin.deleteUser('user-id')
+await client.auth.admin.deleteUser("user-id");
 ```
 
 #### Golang
+
 ```go
 err := client.Admin.DeleteUser("user-id")
 ```
@@ -1019,14 +1114,16 @@ err := client.Admin.DeleteUser("user-id")
 ### List Users
 
 #### JavaScript
+
 ```javascript
 const { data, error } = await client.auth.admin.listUsers({
   page: 1,
-  perPage: 50
-})
+  perPage: 50,
+});
 ```
 
 #### Golang
+
 ```go
 users, err := client.Admin.ListUsers(&auth.AdminListUsersParams{
     Page:    1,
@@ -1039,11 +1136,16 @@ users, err := client.Admin.ListUsers(&auth.AdminListUsersParams{
 ### Get Session
 
 #### JavaScript
+
 ```javascript
-const { data: { session }, error } = await client.auth.getSession()
+const {
+  data: { session },
+  error,
+} = await client.auth.getSession();
 ```
 
 #### Golang
+
 ```go
 session, err := client.GetSession()
 ```
@@ -1051,11 +1153,13 @@ session, err := client.GetSession()
 ### Refresh Session
 
 #### JavaScript
+
 ```javascript
-const { data, error } = await client.auth.refreshSession()
+const { data, error } = await client.auth.refreshSession();
 ```
 
 #### Golang
+
 ```go
 authResp, err := client.RefreshSession(session.RefreshToken)
 ```
@@ -1063,17 +1167,19 @@ authResp, err := client.RefreshSession(session.RefreshToken)
 ### Auto-Refresh
 
 #### JavaScript
+
 ```javascript
 // Automatic by default
 const client = createClient(url, key, {
   auth: {
     autoRefreshToken: true,
-    persistSession: true
-  }
-})
+    persistSession: true,
+  },
+});
 ```
 
 #### Golang
+
 ```go
 // Automatic if enabled
 client := auth.NewClient(url, key, &auth.ClientOptions{
@@ -1085,19 +1191,21 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ### Auth State Change Listeners
 
 #### JavaScript
+
 ```javascript
-const { data: { subscription } } = client.auth.onAuthStateChange(
-  (event, session) => {
-    console.log('Auth event:', event)
-    console.log('Session:', session)
-  }
-)
+const {
+  data: { subscription },
+} = client.auth.onAuthStateChange((event, session) => {
+  console.log("Auth event:", event);
+  console.log("Session:", session);
+});
 
 // Unsubscribe
-subscription.unsubscribe()
+subscription.unsubscribe();
 ```
 
 #### Golang
+
 ```go
 subscription := client.OnAuthStateChange(func(event auth.AuthChangeEvent, session *auth.Session) {
     fmt.Println("Auth event:", event)
@@ -1130,6 +1238,7 @@ if (error) {
 ```
 
 **Features:**
+
 - Optional type safety with TypeScript
 - Consistent `{ data, error }` response pattern
 - Null-safe access with optional chaining
@@ -1153,6 +1262,7 @@ if err != nil {
 ```
 
 **Features:**
+
 - Compile-time type safety
 - Explicit error handling with `error` return values
 - Pointer types for optional fields
@@ -1161,6 +1271,7 @@ if err != nil {
 ### Error Types
 
 #### JavaScript
+
 ```javascript
 class AuthError extends Error {
   status: number
@@ -1169,6 +1280,7 @@ class AuthError extends Error {
 ```
 
 #### Golang
+
 ```go
 type AuthError struct {
     Message    string `json:"message"`
@@ -1185,46 +1297,48 @@ func (e *AuthError) Error() string {
 
 ### 1. **Concurrency Model**
 
-| Feature | JavaScript | Golang |
-|---------|-----------|--------|
-| **Async Pattern** | Promises/async-await | Synchronous with goroutines |
+| Feature           | JavaScript                   | Golang                       |
+| ----------------- | ---------------------------- | ---------------------------- |
+| **Async Pattern** | Promises/async-await         | Synchronous with goroutines  |
 | **Thread Safety** | Single-threaded (event loop) | Mutex-protected shared state |
-| **Auto-refresh** | `setTimeout`/`setInterval` | `time.Ticker` in goroutine |
+| **Auto-refresh**  | `setTimeout`/`setInterval`   | `time.Ticker` in goroutine   |
 
 ### 2. **API Design Philosophy**
 
-| Aspect | JavaScript | Golang |
-|--------|-----------|--------|
-| **Error Handling** | `{ data, error }` tuple | Multiple return values `(result, error)` |
-| **Null Safety** | `null` / `undefined` | Pointer types (`*Type`) |
-| **Method Chaining** | Fluent API possible | Not idiomatic |
-| **Namespacing** | `client.auth.mfa.enroll()` | `client.MFA.Enroll()` |
+| Aspect              | JavaScript                 | Golang                                   |
+| ------------------- | -------------------------- | ---------------------------------------- |
+| **Error Handling**  | `{ data, error }` tuple    | Multiple return values `(result, error)` |
+| **Null Safety**     | `null` / `undefined`       | Pointer types (`*Type`)                  |
+| **Method Chaining** | Fluent API possible        | Not idiomatic                            |
+| **Namespacing**     | `client.auth.mfa.enroll()` | `client.MFA.Enroll()`                    |
 
 ### 3. **Type System**
 
-| Feature | JavaScript/TypeScript | Golang |
-|---------|----------------------|--------|
-| **Type Safety** | Optional (TypeScript) | Always enforced |
-| **Generics** | Full support | Limited (Go 1.18+) |
-| **Interface Types** | Structural typing | Explicit interfaces |
-| **Type Inference** | Extensive | Limited |
+| Feature             | JavaScript/TypeScript | Golang              |
+| ------------------- | --------------------- | ------------------- |
+| **Type Safety**     | Optional (TypeScript) | Always enforced     |
+| **Generics**        | Full support          | Limited (Go 1.18+)  |
+| **Interface Types** | Structural typing     | Explicit interfaces |
+| **Type Inference**  | Extensive             | Limited             |
 
 ### 4. **Storage & Persistence**
 
 #### JavaScript
+
 ```javascript
 // Built-in adapters
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from "@supabase/supabase-js";
 
 const client = createClient(url, key, {
   auth: {
     storage: window.localStorage, // or custom
-    storageKey: 'supabase.auth.token'
-  }
-})
+    storageKey: "supabase.auth.token",
+  },
+});
 ```
 
 #### Golang
+
 ```go
 // Custom storage interface
 type Storage interface {
@@ -1242,6 +1356,7 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ### 5. **Package Structure**
 
 #### JavaScript
+
 ```
 @supabase/auth-js/
 ├── src/
@@ -1255,6 +1370,7 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ```
 
 #### Golang
+
 ```
 pkg/auth/
 ├── client.go          # Main client
@@ -1272,26 +1388,28 @@ pkg/auth/
 ### 6. **Testing Approach**
 
 #### JavaScript
-```javascript
-import { describe, it, expect } from 'vitest'
 
-describe('AuthClient', () => {
-  it('should sign in with password', async () => {
+```javascript
+import { describe, it, expect } from "vitest";
+
+describe("AuthClient", () => {
+  it("should sign in with password", async () => {
     const { data, error } = await client.auth.signInWithPassword({
-      email: 'test@example.com',
-      password: 'password'
-    })
-    expect(error).toBeNull()
-    expect(data.session).toBeDefined()
-  })
-})
+      email: "test@example.com",
+      password: "password",
+    });
+    expect(error).toBeNull();
+    expect(data.session).toBeDefined();
+  });
+});
 ```
 
 #### Golang
+
 ```go
 func TestSignInWithPassword(t *testing.T) {
     client := auth.NewClient(url, key, nil)
-    
+
     authResp, err := client.SignInWithPassword("test@example.com", "password")
     if err != nil {
         t.Fatalf("Expected no error, got %v", err)
@@ -1307,36 +1425,43 @@ func TestSignInWithPassword(t *testing.T) {
 ### Complete Authentication Flow
 
 #### JavaScript
-```javascript
-import { createClient } from '@supabase/supabase-js'
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY)
+```javascript
+import { createClient } from "@supabase/supabase-js";
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Sign up
 const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-  email: 'user@example.com',
-  password: 'password123'
-})
+  email: "user@example.com",
+  password: "password123",
+});
 
 // Sign in
-const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-  email: 'user@example.com',
-  password: 'password123'
-})
+const { data: signInData, error: signInError } =
+  await supabase.auth.signInWithPassword({
+    email: "user@example.com",
+    password: "password123",
+  });
 
 // Get current user
-const { data: { user } } = await supabase.auth.getUser()
+const {
+  data: { user },
+} = await supabase.auth.getUser();
 
 // Update user
-const { data: updateData, error: updateError } = await supabase.auth.updateUser({
-  data: { name: 'John Doe' }
-})
+const { data: updateData, error: updateError } = await supabase.auth.updateUser(
+  {
+    data: { name: "John Doe" },
+  }
+);
 
 // Sign out
-await supabase.auth.signOut()
+await supabase.auth.signOut();
 ```
 
 #### Golang
+
 ```go
 package main
 
@@ -1347,25 +1472,25 @@ import (
 
 func main() {
     client := auth.NewClient(SUPABASE_URL, SUPABASE_KEY, nil)
-    
+
     // Sign up
     signUpResp, err := client.SignUp("user@example.com", "password123", nil)
     if err != nil {
         log.Fatal(err)
     }
-    
+
     // Sign in
     signInResp, err := client.SignInWithPassword("user@example.com", "password123")
     if err != nil {
         log.Fatal(err)
     }
-    
+
     // Get current user
     user, err := client.GetUser()
     if err != nil {
         log.Fatal(err)
     }
-    
+
     // Update user
     updateResp, err := client.UpdateUser(&auth.UserAttributes{
         Data: map[string]interface{}{
@@ -1375,7 +1500,7 @@ func main() {
     if err != nil {
         log.Fatal(err)
     }
-    
+
     // Sign out
     err = client.SignOut(nil)
     if err != nil {
@@ -1387,33 +1512,35 @@ func main() {
 ### MFA Complete Flow
 
 #### JavaScript
+
 ```javascript
 // Enroll TOTP
 const { data: enrollData } = await supabase.auth.mfa.enroll({
-  factorType: 'totp',
-  friendlyName: 'My App'
-})
+  factorType: "totp",
+  friendlyName: "My App",
+});
 
 // Display QR code to user
-showQRCode(enrollData.totp.qr_code)
+showQRCode(enrollData.totp.qr_code);
 
 // User scans and enters code
-const userCode = await getUserInput()
+const userCode = await getUserInput();
 
 // Create challenge
 const { data: challenge } = await supabase.auth.mfa.challenge({
-  factorId: enrollData.id
-})
+  factorId: enrollData.id,
+});
 
 // Verify
 const { data: verifyData } = await supabase.auth.mfa.verify({
   factorId: enrollData.id,
   challengeId: challenge.id,
-  code: userCode
-})
+  code: userCode,
+});
 ```
 
 #### Golang
+
 ```go
 // Enroll TOTP
 enrollResp, err := client.MFA.Enroll(auth.MFAEnrollTOTPParams{
@@ -1455,87 +1582,88 @@ if err != nil {
 
 ## Feature Parity Matrix
 
-| Feature | JavaScript | Golang | Notes |
-|---------|-----------|--------|-------|
-| **Core Auth** | ✅ | ✅ | Full parity |
-| Sign Up | ✅ | ✅ | |
-| Sign In (Password) | ✅ | ✅ | With weak password detection |
-| Sign In (OAuth) | ✅ | ✅ | |
-| Sign In (Phone) | ✅ | ✅ | |
-| Sign In (OTP) | ✅ | ✅ | |
-| Sign In (SSO) | ✅ | ✅ | |
-| Sign In (Anonymous) | ✅ | ✅ | |
-| Sign In (ID Token) | ✅ | ✅ | Third-party providers |
-| Sign Out | ✅ | ✅ | Scope-based (global/local/others) |
-| **Session Management** | ✅ | ✅ | Full parity |
-| Get Session | ✅ | ✅ | |
-| Get User | ✅ | ✅ | |
-| Refresh Session | ✅ | ✅ | |
-| Set Session | ✅ | ✅ | From tokens |
-| Auto-refresh | ✅ | ✅ | Background goroutine/timer |
-| Persist Session | ✅ | ✅ | Custom storage interface |
-| State Change Events | ✅ | ✅ | Subscription-based |
-| **User Profile** | ✅ | ✅ | Full parity |
-| Update User | ✅ | ✅ | Metadata updates |
-| Update Email | ✅ | ✅ | With confirmation |
-| Update Phone | ✅ | ✅ | With SMS/WhatsApp |
-| **Identity Management** | ✅ | ✅ | Full parity |
-| Link Identity | ✅ | ✅ | OAuth providers |
-| Unlink Identity | ✅ | ✅ | |
-| Get Identities | ✅ | ✅ | List all linked |
-| **Password & Recovery** | ✅ | ✅ | Full parity |
-| Reset Password | ✅ | ✅ | Email-based |
-| Reauthenticate | ✅ | ✅ | Force re-auth |
-| **OTP & Verification** | ✅ | ✅ | Full parity |
-| Verify OTP | ✅ | ✅ | Email/SMS/Phone |
-| Verify Token Hash | ✅ | ✅ | Email link verification |
-| Resend Confirmation | ✅ | ✅ | Email/SMS |
-| **MFA** | ✅ | ✅ | Full parity |
-| TOTP Enroll | ✅ | ✅ | QR code generation |
-| Phone Enroll | ✅ | ✅ | SMS/WhatsApp |
-| WebAuthn Enroll | ✅ | ✅ | Hardware keys |
-| Challenge | ✅ | ✅ | All factor types |
-| Verify | ✅ | ✅ | All factor types |
-| Unenroll | ✅ | ✅ | Remove factors |
-| List Factors | ✅ | ✅ | User's factors |
-| AAL (Assurance Level) | ✅ | ✅ | Get current AAL |
-| **Web3** | ✅ | ✅ | Full parity |
-| Ethereum (SIWE) | ✅ | ✅ | Sign-In with Ethereum |
-| Solana (SIWS) | ✅ | ✅ | Sign-In with Solana |
-| Message Generation | ✅ | ✅ | SIWE/SIWS format |
-| Nonce Generation | ✅ | ✅ | Cryptographically secure |
-| **OAuth Server API** | ✅ | ✅ | Full parity |
-| Get Auth Details | ✅ | ✅ | Consent page info |
-| Approve Authorization | ✅ | ✅ | Grant consent |
-| Deny Authorization | ✅ | ✅ | Reject consent |
-| List Grants | ✅ | ✅ | User's OAuth grants |
-| Revoke Grant | ✅ | ✅ | Remove app access |
-| **Admin API** | ✅ | ✅ | Full parity |
-| List Users | ✅ | ✅ | Pagination support |
-| Get User by ID | ✅ | ✅ | |
-| Create User | ✅ | ✅ | |
-| Update User | ✅ | ✅ | Metadata & attributes |
-| Delete User | ✅ | ✅ | Soft/hard delete |
-| Invite User | ✅ | ✅ | Email invitation |
-| Generate Link | ✅ | ✅ | Magic links |
-| **Admin MFA** | ✅ | ✅ | Full parity |
-| List User Factors | ✅ | ✅ | Admin view |
-| Delete Factor | ✅ | ✅ | Force unenroll |
-| **PKCE** | ✅ | ✅ | Full parity |
-| Generate Verifier | ✅ | ✅ | Cryptographic random |
-| Generate Challenge | ✅ | ✅ | SHA256 hash |
-| Exchange Code | ✅ | ✅ | Code for session |
-| Storage Helpers | ✅ | ✅ | Store/retrieve verifier |
-| **Advanced Features** | ✅ | ✅ | Full parity |
-| Weak Password Detection | ✅ | ✅ | Reasons provided |
-| Retry Logic | ✅ | ✅ | Exponential backoff |
-| Debug Logging | ✅ | ✅ | Custom logger interface |
-| Custom Storage | ✅ | ✅ | Pluggable interface |
-| Lifecycle Management | ✅ | ✅ | Cleanup/close |
+| Feature                 | JavaScript | Golang | Notes                             |
+| ----------------------- | ---------- | ------ | --------------------------------- |
+| **Core Auth**           | ✅         | ✅     | Full parity                       |
+| Sign Up                 | ✅         | ✅     |                                   |
+| Sign In (Password)      | ✅         | ✅     | With weak password detection      |
+| Sign In (OAuth)         | ✅         | ✅     |                                   |
+| Sign In (Phone)         | ✅         | ✅     |                                   |
+| Sign In (OTP)           | ✅         | ✅     |                                   |
+| Sign In (SSO)           | ✅         | ✅     |                                   |
+| Sign In (Anonymous)     | ✅         | ✅     |                                   |
+| Sign In (ID Token)      | ✅         | ✅     | Third-party providers             |
+| Sign Out                | ✅         | ✅     | Scope-based (global/local/others) |
+| **Session Management**  | ✅         | ✅     | Full parity                       |
+| Get Session             | ✅         | ✅     |                                   |
+| Get User                | ✅         | ✅     |                                   |
+| Refresh Session         | ✅         | ✅     |                                   |
+| Set Session             | ✅         | ✅     | From tokens                       |
+| Auto-refresh            | ✅         | ✅     | Background goroutine/timer        |
+| Persist Session         | ✅         | ✅     | Custom storage interface          |
+| State Change Events     | ✅         | ✅     | Subscription-based                |
+| **User Profile**        | ✅         | ✅     | Full parity                       |
+| Update User             | ✅         | ✅     | Metadata updates                  |
+| Update Email            | ✅         | ✅     | With confirmation                 |
+| Update Phone            | ✅         | ✅     | With SMS/WhatsApp                 |
+| **Identity Management** | ✅         | ✅     | Full parity                       |
+| Link Identity           | ✅         | ✅     | OAuth providers                   |
+| Unlink Identity         | ✅         | ✅     |                                   |
+| Get Identities          | ✅         | ✅     | List all linked                   |
+| **Password & Recovery** | ✅         | ✅     | Full parity                       |
+| Reset Password          | ✅         | ✅     | Email-based                       |
+| Reauthenticate          | ✅         | ✅     | Force re-auth                     |
+| **OTP & Verification**  | ✅         | ✅     | Full parity                       |
+| Verify OTP              | ✅         | ✅     | Email/SMS/Phone                   |
+| Verify Token Hash       | ✅         | ✅     | Email link verification           |
+| Resend Confirmation     | ✅         | ✅     | Email/SMS                         |
+| **MFA**                 | ✅         | ✅     | Full parity                       |
+| TOTP Enroll             | ✅         | ✅     | QR code generation                |
+| Phone Enroll            | ✅         | ✅     | SMS/WhatsApp                      |
+| WebAuthn Enroll         | ✅         | ✅     | Hardware keys                     |
+| Challenge               | ✅         | ✅     | All factor types                  |
+| Verify                  | ✅         | ✅     | All factor types                  |
+| Unenroll                | ✅         | ✅     | Remove factors                    |
+| List Factors            | ✅         | ✅     | User's factors                    |
+| AAL (Assurance Level)   | ✅         | ✅     | Get current AAL                   |
+| **Web3**                | ✅         | ✅     | Full parity                       |
+| Ethereum (SIWE)         | ✅         | ✅     | Sign-In with Ethereum             |
+| Solana (SIWS)           | ✅         | ✅     | Sign-In with Solana               |
+| Message Generation      | ✅         | ✅     | SIWE/SIWS format                  |
+| Nonce Generation        | ✅         | ✅     | Cryptographically secure          |
+| **OAuth Server API**    | ✅         | ✅     | Full parity                       |
+| Get Auth Details        | ✅         | ✅     | Consent page info                 |
+| Approve Authorization   | ✅         | ✅     | Grant consent                     |
+| Deny Authorization      | ✅         | ✅     | Reject consent                    |
+| List Grants             | ✅         | ✅     | User's OAuth grants               |
+| Revoke Grant            | ✅         | ✅     | Remove app access                 |
+| **Admin API**           | ✅         | ✅     | Full parity                       |
+| List Users              | ✅         | ✅     | Pagination support                |
+| Get User by ID          | ✅         | ✅     |                                   |
+| Create User             | ✅         | ✅     |                                   |
+| Update User             | ✅         | ✅     | Metadata & attributes             |
+| Delete User             | ✅         | ✅     | Soft/hard delete                  |
+| Invite User             | ✅         | ✅     | Email invitation                  |
+| Generate Link           | ✅         | ✅     | Magic links                       |
+| **Admin MFA**           | ✅         | ✅     | Full parity                       |
+| List User Factors       | ✅         | ✅     | Admin view                        |
+| Delete Factor           | ✅         | ✅     | Force unenroll                    |
+| **PKCE**                | ✅         | ✅     | Full parity                       |
+| Generate Verifier       | ✅         | ✅     | Cryptographic random              |
+| Generate Challenge      | ✅         | ✅     | SHA256 hash                       |
+| Exchange Code           | ✅         | ✅     | Code for session                  |
+| Storage Helpers         | ✅         | ✅     | Store/retrieve verifier           |
+| **Advanced Features**   | ✅         | ✅     | Full parity                       |
+| Weak Password Detection | ✅         | ✅     | Reasons provided                  |
+| Retry Logic             | ✅         | ✅     | Exponential backoff               |
+| Debug Logging           | ✅         | ✅     | Custom logger interface           |
+| Custom Storage          | ✅         | ✅     | Pluggable interface               |
+| Lifecycle Management    | ✅         | ✅     | Cleanup/close                     |
 
 ## Conclusion
 
 Both implementations provide **feature parity** with comprehensive support for:
+
 - ✅ All authentication methods
 - ✅ Multi-factor authentication (TOTP, Phone, WebAuthn)
 - ✅ Web3 authentication (Ethereum, Solana)
@@ -1544,12 +1672,14 @@ Both implementations provide **feature parity** with comprehensive support for:
 - ✅ Advanced session management
 
 **Choose JavaScript/TypeScript when:**
+
 - Building browser-based applications
 - Need seamless integration with frontend frameworks
 - Prefer promise-based async patterns
 - Want built-in storage adapters
 
 **Choose Golang when:**
+
 - Building backend services or CLI tools
 - Need high-performance concurrent operations
 - Prefer compile-time type safety

@@ -5,11 +5,13 @@ A comprehensive Go client for PostgREST, providing full feature parity with [`@s
 ## Features
 
 ### Core Operations
+
 - ✅ **CRUD Operations**: Select, Insert, Update, Upsert, Delete
 - ✅ **RPC Calls**: Execute PostgreSQL functions with HEAD/GET/POST support
 - ✅ **Schema Switching**: Query different PostgreSQL schemas
 
 ### Filtering
+
 - ✅ **Basic Filters**: `Eq`, `Neq`, `Gt`, `Gte`, `Lt`, `Lte`
 - ✅ **Pattern Matching**: `Like`, `Ilike`, `LikeAllOf`, `LikeAnyOf`, `IlikeAllOf`, `IlikeAnyOf`
 - ✅ **Regex Matching**: `RegexMatch`, `RegexIMatch`
@@ -20,6 +22,7 @@ A comprehensive Go client for PostgREST, providing full feature parity with [`@s
 - ✅ **Logical Operators**: `Not`, `Or`, `Filter`, `Match`
 
 ### Transformations
+
 - ✅ **Ordering**: Multi-column ordering with nulls first/last, referenced table support
 - ✅ **Pagination**: `Limit`, `Range` with referenced table support
 - ✅ **Result Shaping**: `Single`, `MaybeSingle`
@@ -28,6 +31,7 @@ A comprehensive Go client for PostgREST, providing full feature parity with [`@s
 - ✅ **Transactions**: `Rollback` for testing
 
 ### Advanced Features
+
 - ✅ **Context Support**: Request cancellation via `AbortSignal`
 - ✅ **Count Options**: Exact, planned, and estimated row counts
 - ✅ **Referenced Tables**: Filter and order on related tables
@@ -63,11 +67,11 @@ func main() {
         Select("*", nil).
         Eq("status", "active").
         Execute()
-    
+
     if err != nil {
         panic(err)
     }
-    
+
     fmt.Printf("Users: %+v\n", resp.Data)
 }
 ```
@@ -259,18 +263,18 @@ explainResp, _ := client.From("users").
 
 This Go implementation maintains 1:1 naming parity with `@supabase/postgrest-js`:
 
-| JavaScript | Go | Notes |
-|------------|-----|-------|
-| `.select()` | `.Select()` | Capitalized for Go export |
-| `.eq()` | `.Eq()` | Same pattern for all filters |
-| `.order()` | `.Order()` | Supports referenced tables |
-| `.limit()` | `.Limit()` | Supports referenced tables |
-| `.single()` | `.Single()` | Returns single object |
-| `.maybeSingle()` | `.MaybeSingle()` | Returns single or null |
-| `.csv()` | `.Csv()` | CSV format |
-| `.geojson()` | `.Geojson()` | GeoJSON format |
-| `.explain()` | `.Explain()` | Query analysis |
-| `.abortSignal()` | `.AbortSignal()` | Uses Go context |
+| JavaScript       | Go               | Notes                        |
+| ---------------- | ---------------- | ---------------------------- |
+| `.select()`      | `.Select()`      | Capitalized for Go export    |
+| `.eq()`          | `.Eq()`          | Same pattern for all filters |
+| `.order()`       | `.Order()`       | Supports referenced tables   |
+| `.limit()`       | `.Limit()`       | Supports referenced tables   |
+| `.single()`      | `.Single()`      | Returns single object        |
+| `.maybeSingle()` | `.MaybeSingle()` | Returns single or null       |
+| `.csv()`         | `.Csv()`         | CSV format                   |
+| `.geojson()`     | `.Geojson()`     | GeoJSON format               |
+| `.explain()`     | `.Explain()`     | Query analysis               |
+| `.abortSignal()` | `.AbortSignal()` | Uses Go context              |
 
 ## Migration from Old Implementation
 
@@ -281,6 +285,7 @@ If you're upgrading from the previous version:
 2. **Context Support**: Use `AbortSignal(ctx)` instead of manual cancellation
 
 3. **Referenced Tables**: Order and limit now support `ReferencedTable` option:
+
    ```go
    .Order("created_at", &postgrest.OrderOptions{
        ReferencedTable: "posts",

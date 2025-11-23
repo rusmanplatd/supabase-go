@@ -5,6 +5,7 @@ A comprehensive Go client for Supabase Storage with 1:1 API naming from [`supaba
 ## Features
 
 ### Bucket Operations
+
 - ✅ List buckets with query options (limit, offset, sorting, search)
 - ✅ Get bucket details
 - ✅ Create bucket with options (public/private, file size limits, MIME type restrictions)
@@ -14,12 +15,14 @@ A comprehensive Go client for Supabase Storage with 1:1 API naming from [`supaba
 - ✅ Bucket type support (STANDARD/ANALYTICS)
 
 ### Analytics Buckets (Alpha)
+
 - ✅ Create analytics buckets using Apache Iceberg tables
 - ✅ List analytics buckets with query options
 - ✅ Delete analytics buckets
 - ✅ Optimized for analytical queries and data processing
 
 ### File Operations
+
 - ✅ Upload files with metadata and custom headers
 - ✅ Update/replace files
 - ✅ Download files with transformations
@@ -32,6 +35,7 @@ A comprehensive Go client for Supabase Storage with 1:1 API naming from [`supaba
 - ✅ Remove files (batch delete)
 
 ### Signed URLs
+
 - ✅ Create signed URLs for downloads
 - ✅ Create multiple signed URLs
 - ✅ Create signed upload URLs
@@ -39,12 +43,14 @@ A comprehensive Go client for Supabase Storage with 1:1 API naming from [`supaba
 - ✅ Get public URLs
 
 ### Image Transformations
+
 - ✅ Resize images (width, height)
 - ✅ Resize modes (cover, contain, fill)
 - ✅ Quality control
 - ✅ Format conversion
 
 ### Advanced Features
+
 - ✅ File metadata support
 - ✅ Custom headers
 - ✅ Duplex streaming
@@ -66,7 +72,7 @@ import (
     "bytes"
     "fmt"
     "net/http"
-    
+
     "github.com/rusmanplatd/supabase-go/pkg/storage"
 )
 
@@ -82,25 +88,25 @@ func main() {
             },
         },
     )
-    
+
     // List buckets
     buckets, err := client.ListBuckets(nil)
     if err != nil {
         panic(err)
     }
-    
+
     // Upload file
     fileApi := client.From("my-bucket")
     content := []byte("Hello, Supabase!")
     contentType := "text/plain"
-    
+
     resp, err := fileApi.Upload("path/to/file.txt", bytes.NewReader(content), &storage.FileOptions{
         ContentType: &contentType,
     })
     if err != nil {
         panic(err)
     }
-    
+
     fmt.Printf("Uploaded: %s\n", resp.Path)
 }
 ```
@@ -238,11 +244,12 @@ bucket, err := analytics.CreateBucket("my-analytics-data")
 if err != nil {
     log.Fatal(err)
 }
-fmt.Printf("Created: %s (Type: %s, Format: %s)\n", 
+fmt.Printf("Created: %s (Type: %s, Format: %s)\n",
     bucket.Name, bucket.Type, bucket.Format)
 ```
 
 Response:
+
 ```go
 &AnalyticBucket{
     Name:      "my-analytics-data",
@@ -624,36 +631,35 @@ files, err := fileApi.List(&path, nil, &storage.FetchParameters{
 
 This Go implementation maintains 1:1 API naming with `supabase-js`:
 
-| JavaScript | Go | Notes |
-|------------|-----|-------|
-| `new StorageClient()` | `storage.NewClient()` | Constructor |
-| `storage.from(bucket)` | `client.From(bucket)` | Get file API |
-| `storage.analytics` | `client.Analytics()` | Get analytics client (alpha) |
-| `listBuckets()` | `ListBuckets()` | List buckets |
-| `getBucket()` | `GetBucket()` | Get bucket |
-| `createBucket()` | `CreateBucket()` | Create bucket |
-| `updateBucket()` | `UpdateBucket()` | Update bucket |
-| `emptyBucket()` | `EmptyBucket()` | Empty bucket |
-| `deleteBucket()` | `DeleteBucket()` | Delete bucket |
+| JavaScript                 | Go                         | Notes                           |
+| -------------------------- | -------------------------- | ------------------------------- |
+| `new StorageClient()`      | `storage.NewClient()`      | Constructor                     |
+| `storage.from(bucket)`     | `client.From(bucket)`      | Get file API                    |
+| `storage.analytics`        | `client.Analytics()`       | Get analytics client (alpha)    |
+| `listBuckets()`            | `ListBuckets()`            | List buckets                    |
+| `getBucket()`              | `GetBucket()`              | Get bucket                      |
+| `createBucket()`           | `CreateBucket()`           | Create bucket                   |
+| `updateBucket()`           | `UpdateBucket()`           | Update bucket                   |
+| `emptyBucket()`            | `EmptyBucket()`            | Empty bucket                    |
+| `deleteBucket()`           | `DeleteBucket()`           | Delete bucket                   |
 | `analytics.createBucket()` | `analytics.CreateBucket()` | Create analytics bucket (alpha) |
-| `analytics.listBuckets()` | `analytics.ListBuckets()` | List analytics buckets (alpha) |
+| `analytics.listBuckets()`  | `analytics.ListBuckets()`  | List analytics buckets (alpha)  |
 | `analytics.deleteBucket()` | `analytics.DeleteBucket()` | Delete analytics bucket (alpha) |
-| `upload()` | `Upload()` | Upload file |
-| `update()` | `Update()` | Update file |
-| `download()` | `Download()` | Download file |
-| `info()` | `Info()` | Get file info |
-| `exists()` | `Exists()` | Check existence |
-| `list()` | `List()` | List files |
-| `listV2()` | `ListV2()` | List with pagination |
-| `move()` | `Move()` | Move file |
-| `copy()` | `Copy()` | Copy file |
-| `remove()` | `Remove()` | Delete files |
-| `createSignedUrl()` | `CreateSignedUrl()` | Create signed URL |
-| `createSignedUrls()` | `CreateSignedUrls()` | Create multiple signed URLs |
-| `createSignedUploadUrl()` | `CreateSignedUploadUrl()` | Create signed upload URL |
-| `uploadToSignedUrl()` | `UploadToSignedUrl()` | Upload to signed URL |
-| `getPublicUrl()` | `GetPublicUrl()` | Get public URL |
-
+| `upload()`                 | `Upload()`                 | Upload file                     |
+| `update()`                 | `Update()`                 | Update file                     |
+| `download()`               | `Download()`               | Download file                   |
+| `info()`                   | `Info()`                   | Get file info                   |
+| `exists()`                 | `Exists()`                 | Check existence                 |
+| `list()`                   | `List()`                   | List files                      |
+| `listV2()`                 | `ListV2()`                 | List with pagination            |
+| `move()`                   | `Move()`                   | Move file                       |
+| `copy()`                   | `Copy()`                   | Copy file                       |
+| `remove()`                 | `Remove()`                 | Delete files                    |
+| `createSignedUrl()`        | `CreateSignedUrl()`        | Create signed URL               |
+| `createSignedUrls()`       | `CreateSignedUrls()`       | Create multiple signed URLs     |
+| `createSignedUploadUrl()`  | `CreateSignedUploadUrl()`  | Create signed upload URL        |
+| `uploadToSignedUrl()`      | `UploadToSignedUrl()`      | Upload to signed URL            |
+| `getPublicUrl()`           | `GetPublicUrl()`           | Get public URL                  |
 
 ### Key Differences
 
