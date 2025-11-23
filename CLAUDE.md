@@ -101,6 +101,22 @@ The main `Client` struct in [`client.go`](client.go) uses composition pattern:
 - Each sub-client (Auth, DB, Storage, Functions, Realtime) is independently initialized
 - Shared HTTP client and headers are passed to all sub-clients
 - Helper methods provide convenient access (e.g., `client.From()` → `client.DB.From()`)
+- **Functions uses getter pattern**: `client.Functions()` returns a new instance on each call (matching supabase-js)
+- **Auth-Realtime sync**: Auth state changes automatically update realtime WebSocket authentication
+
+### Client Initialization Features
+
+**Automatic Auth-Realtime Synchronization:**
+- When users sign in, the realtime client automatically receives the auth token
+- Token refreshes propagate to realtime automatically
+- Sign out clears realtime authentication
+- Matches supabase-js `_listenForAuthEvents` and `_handleTokenChanged` behavior
+
+**Functions Getter Pattern:**
+- `Functions()` is a method, not a field
+- Returns fresh instance with current headers on each call
+- Prevents stale configuration issues
+- Usage: `client.Functions().Invoke(...)`
 
 ### Sub-Client Patterns
 

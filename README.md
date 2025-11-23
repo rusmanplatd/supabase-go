@@ -1,21 +1,73 @@
 # Supabase Go Client
 
-A comprehensive Golang client library for [Supabase](https://supabase.com), providing idiomatic Go interfaces for authentication, database operations, storage, edge functions, and real-time subscriptions.
+> A comprehensive, production-ready Golang client for [Supabase](https://supabase.com) with full feature parity to [supabase-js](https://github.com/supabase/supabase-js).
+
+[![Go Reference](https://pkg.go.dev/badge/github.com/rusmanplatd/supabase-go.svg)](https://pkg.go.dev/github.com/rusmanplatd/supabase-go)
+[![Go Report Card](https://goreportcard.com/badge/github.com/rusmanplatd/supabase-go)](https://goreportcard.com/report/github.com/rusmanplatd/supabase-go)
 
 ## Features
 
-- **🔐 Authentication** - Complete auth support including sign up, sign in (password, OAuth, phone, OTP, SSO, anonymous), session management, and user updates
-- **👤 Admin API** - Server-side user management with service role key (list, create, update, delete users)
-- **📊 Database** - Full PostgREST integration with query builder, comprehensive filtering, and advanced operators
-- **📁 Storage** - File upload/download, bucket management, signed URLs, and image transformations
-- **⚡ Functions** - Edge function invocation with timeout and region support
-- **🔄 Realtime** - WebSocket-based real-time subscriptions with channels, presence, and postgres changes
+This client provides a complete Golang implementation of the Supabase platform with **98%+ feature parity** with the official JavaScript client. Built with Go best practices including type safety, context support, and goroutine-based concurrency.
+
+### 🔐 Authentication ([pkg/auth](./pkg/auth))
+
+- **Sign-in Methods**: Password, OAuth, OTP, Phone, SSO, ID Token, Anonymous, Web3 (Ethereum & Solana)
+- **Multi-Factor Authentication**: TOTP, Phone, WebAuthn/Passkeys
+- **Session Management**: Auto-refresh, custom storage, state change listeners
+- **User Management**: Admin API, bulk operations, metadata updates
+- **OAuth Server API**: Authorization details, grant management
+- **Advanced**: PKCE flow, weak password detection, debug logging
+
+[→ Read Auth Documentation](./pkg/auth/README.md)
+
+### 🗄️ Database ([pkg/postgrest](./pkg/postgrest))
+
+- **Query Builder**: Select, Insert, Update, Upsert, Delete
+- **Filters**: Equality, comparison, pattern matching, logical operators, full-text search
+- **Transforms**: Ordering, pagination, response format, query explanation
+- **Advanced**: Schema switching, referenced tables, context cancellation, max affected rows
+- **RPC Functions**: Call Postgres functions with typed parameters
+
+[→ Read PostgREST Documentation](./pkg/postgrest/README.md)
+
+### 📦 Storage ([pkg/storage](./pkg/storage))
+
+- **Bucket Management**: Create, list, update, delete, empty buckets
+- **File Operations**: Upload (with streaming), download, move, copy, delete
+- **Signed URLs**: Temporary access, batch generation, signed uploads
+- **Image Transformations**: Resize, format conversion, quality adjustment
+- **Cross-Bucket Operations**: Move and copy files between buckets
+- **Analytics Buckets**: Automatic analytics tracking (alpha)
+
+[→ Read Storage Documentation](./pkg/storage/README.md)
+
+### 🔄 Realtime ([pkg/realtime](./pkg/realtime))
+
+- **WebSocket Channels**: Subscribe to real-time events
+- **Broadcast**: Send and receive custom messages
+- **Presence**: Track user presence across clients
+- **Postgres Changes**: Listen to database insert, update, delete events
+- **Connection Management**: Auto-reconnect, heartbeat, auth token sync
+
+[→ Read Realtime Documentation](./pkg/realtime/README.md)
+
+### ⚡ Edge Functions ([pkg/functions](./pkg/functions))
+
+- **Function Invocation**: Call Supabase Edge Functions
+- **Request Types**: JSON, text, binary, streaming (io.Reader)
+- **Response Parsing**: Automatic content-type detection
+- **Error Handling**: Comprehensive error types (HTTP, relay, network, timeout)
+- **Regional Deployment**: Multi-region support
+
+[→ Read Functions Documentation](./pkg/functions/README.md)
 
 ## Installation
 
 ```bash
 go get github.com/rusmanplatd/supabase-go
 ```
+
+Requirements: Go 1.21 or higher
 
 ## Quick Start
 
@@ -25,384 +77,391 @@ package main
 import (
     "fmt"
     "log"
-    
-    supabase "github.com/rusmanplatd/supabase-go"
+
+    "github.com/rusmanplatd/supabase-go"
 )
 
 func main() {
-    // Create a new Supabase client
+    // Initialize the Supabase client
     client, err := supabase.NewClient(
-        "https://your-project.supabase.co",
-        "your-anon-key",
+        "https://xyzcompany.supabase.co",
+        "public-anon-key",
         nil, // use default options
     )
     if err != nil {
         log.Fatal(err)
     }
-    
-    // Query the database
-    resp, err := client.From("users").
-        Select("*", nil).
-        Eq("status", "active").
-        Limit(10).
-        Execute()
+    defer client.Close()
+
+    // Authentication
+    session, err := client.Auth.SignInWithPassword(&supabase.SignInWithPasswordRequest{
+        Email:    "user@example.com",
+        Password: "your-password",
+    })
     if err != nil {
         log.Fatal(err)
     }
+    fmt.Printf("Logged in as: %s\n", session.User.Email)
+
+    // Database query
+    type User struct {
+        ID    string `json:"id"`
+        Name  string `json:"name"`
+        Email string `json:"email"`
+    }
     
-    fmt.Printf("Data: %+v\n", resp.Data)
-}
-```
+    var users []User
+    _, err = client.From("users").
+        Select("*").
+        Eq("status", "active").
+        Order("created_at", &supabase.OrderOptions{Ascending: false}).
+        Limit(10).
+        Execute(&users)
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Printf("Found %d active users\n", len(users))
 
-## Usage
+    // Storage
+    downloadResp, err := client.Storage.From("avatars").Download("user-avatar.png", nil)
+    if err != nil {
+        log.Fatal(err)
+    }
+    defer downloadResp.Body.Close()
+    fmt.Println("Downloaded avatar successfully")
 
-### Authentication
-
-```go
-// Sign up a new user
-authResp, err := client.Auth.SignUp("user@example.com", "password", nil)
-if err != nil {
-    log.Fatal(err)
-}
-
-// Sign in with password
-authResp, err = client.Auth.SignInWithPassword("user@example.com", "password")
-if err != nil {
-    log.Fatal(err)
-}
-
-// Sign in with phone
-authResp, err = client.Auth.SignInWithPhone("+1234567890", "password")
-if err != nil {
-    log.Fatal(err)
-}
-
-// Sign in with OTP
-authResp, err = client.Auth.SignInWithOtp(&auth.SignInWithOtpParams{
-    Email: "user@example.com",
-    CreateUser: true,
-})
-if err != nil {
-    log.Fatal(err)
-}
-
-// Sign in with SSO
-ssoResp, err := client.Auth.SignInWithSSO(&auth.SignInWithSSOParams{
-    ProviderId: "google",
-})
-if err != nil {
-    log.Fatal(err)
-}
-
-// Get current session
-session, err := client.Auth.GetSession()
-if err != nil {
-    log.Fatal(err)
-}
-
-// Sign out
-err = client.Auth.SignOut()
-```
-
-### Admin API (Server-side only)
-
-```go
-// List all users
-userList, err := client.Auth.Admin.ListUsers(&auth.ListUsersParams{
-    Page: 1,
-    PerPage: 10,
-})
-if err != nil {
-    log.Fatal(err)
-}
-
-// Create a new user
-newUser, err := client.Auth.Admin.CreateUser(&auth.AdminUserAttributes{
-    Email: "admin-created@example.com",
-    Password: "password",
-    EmailConfirm: true,
-})
-if err != nil {
-    log.Fatal(err)
-}
-
-// Update user by ID
-userId := newUser.ID // Assuming newUser was created above
-updated, err := client.Auth.Admin.UpdateUserById(userId, &auth.AdminUserAttributes{
-    UserMetadata: map[string]interface{}{"role": "admin"},
-})
-if err != nil {
-    log.Fatal(err)
-}
-
-// Delete user
-deleted, err := client.Auth.Admin.DeleteUser(userId, false)
-if err != nil {
-    log.Fatal(err)
-}
-
-// Generate magic link
-link, err := client.Auth.Admin.GenerateLink(&auth.GenerateLinkParams{
-    Type: "magiclink",
-    Email: "user@example.com",
-})
-if err != nil {
-    log.Fatal(err)
-}
-```
-
-### Database Operations
-
-```go
-// Select with filters
-resp, err := client.From("posts").
-    Select("id, title, content, author:users(name)", nil).
-    Eq("published", "true").
-    Order("created_at", &postgrest.OrderOptions{Ascending: false}).
-    Limit(20).
-    Execute()
-
-// Advanced filters
-resp, err = client.From("posts").
-    Select("*", nil).
-    Not("status", "eq", "draft").
-    Or("featured.eq.true,priority.gte.5").
-    Contains("tags", []string{"golang", "supabase"}).
-    TextSearch("content", "search query", &postgrest.TextSearchOptions{
-        Type: "websearch",
-        Config: "english",
-    }).
-    Execute()
-
-// Insert data
-newPost := map[string]interface{}{
-    "title":   "Hello World",
-    "content": "This is my first post",
-    "user_id": "123",
-}
-resp, err = client.From("posts").
-    Insert(newPost, nil).
-    Execute()
-
-// Update data
-updates := map[string]interface{}{
-    "title": "Updated Title",
-}
-resp, err = client.From("posts").
-    Update(updates, nil).
-    Eq("id", "1").
-    Execute()
-
-// Delete data
-resp, err = client.From("posts").
-    Delete(nil).
-    Eq("id", "1").
-    Execute()
-
-// Call RPC function
-resp, err = client.Rpc("get_user_stats", map[string]interface{}{
-    "user_id": "123",
-}, nil).Execute()
-```
-
-### Storage
-
-```go
-// Upload a file
-file, _ := os.Open("avatar.jpg")
-defer file.Close()
-
-uploadResp, err := client.Storage.From("avatars").
-    Upload("user123/avatar.jpg", file, &storage.UploadOptions{
-        ContentType: "image/jpeg",
-        Upsert:      true,
+    // Edge Functions
+    resp, err := client.Functions().Invoke("hello-world", &supabase.InvokeOptions{
+        Body: map[string]interface{}{"name": "Ada"},
     })
+    if err != nil {
+        log.Fatal(err)
+    }
+    fmt.Printf("Function response: %s\n", resp.Data)
 
-// Download a file
-data, err := client.Storage.From("avatars").
-    Download("user123/avatar.jpg")
-
-// Create signed URL
-signedURL, err := client.Storage.From("avatars").
-    CreateSignedURL("user123/avatar.jpg", 3600, nil)
-
-// Get public URL
-publicURL, err := client.Storage.From("avatars").
-    GetPublicURL("user123/avatar.jpg", nil)
-
-// List files
-files, err := client.Storage.From("avatars").
-    List("user123/", &storage.ListOptions{
-        Limit: 100,
+    // Realtime
+    channel := client.Channel("public:posts", nil)
+    channel.On("INSERT", func(payload supabase.Payload) {
+        fmt.Printf("New post: %v\n", payload.Record)
     })
-```
-
-### Edge Functions
-
-```go
-// Invoke a function
-resp, err := client.Functions.Invoke("hello-world", &functions.InvokeOptions{
-    Body: map[string]interface{}{
-        "name": "Ada",
-    },
-})
-
-// Invoke with timeout
-resp, err = client.Functions.Invoke("long-running-task", &functions.InvokeOptions{
-    Timeout: 30000, // 30 seconds
-    Body: map[string]interface{}{
-        "task": "process-data",
-    },
-})
-```
-
-### Realtime
-
-```go
-// Connect to realtime
-err := client.Realtime.Connect()
-if err != nil {
-    log.Fatal(err)
+    channel.Subscribe()
 }
-
-// Subscribe to a channel
-channel := client.Channel("public:posts", nil)
-channel.Subscribe(func(status string) {
-    fmt.Printf("Channel status: %s\n", status)
-})
-
-// Listen for postgres changes
-channel.On("postgres_changes", map[string]string{
-    "event": "*",
-    "schema": "public",
-    "table": "posts",
-}, func(payload interface{}) {
-    fmt.Printf("Change received: %+v\n", payload)
-})
-
-// Send broadcast messages
-err = channel.Send("custom_event", map[string]interface{}{
-    "message": "Hello from Go!",
-})
-
-// Track presence
-err = channel.Track(map[string]interface{}{
-    "user_id": "123",
-    "status":  "online",
-})
-
-// Channel management
-channels := client.GetChannels()
-fmt.Printf("Active channels: %d\n", len(channels))
-
-// Remove a specific channel
-status, _ := client.RemoveChannel(channel)
-fmt.Printf("Channel removed: %s\n", status)
-
-// Remove all channels
-statuses, _ := client.RemoveAllChannels()
-fmt.Printf("All channels removed\n")
 ```
 
-## Configuration Options
+## Configuration
+
+The client supports extensive configuration options:
 
 ```go
-options := &supabase.ClientOptions{
-    HTTPClient: &http.Client{
-        Timeout: 60 * time.Second,
+client, err := supabase.NewClient(
+    "https://xyzcompany.supabase.co",
+    "public-anon-key",
+    &supabase.ClientOptions{
+        // HTTP Client
+        HTTPClient: &http.Client{Timeout: 10 * time.Second},
+        
+        // Custom Headers
+        Headers: map[string]string{
+            "X-Custom-Header": "value",
+        },
+        
+        // Auth Configuration
+        AutoRefreshToken:   true,  // Auto-refresh expired tokens
+        PersistSession:     true,  // Persist session to storage
+        DetectSessionInURL: true,  // Detect session from URL fragments
+        StorageKey:         "sb-auth-token", // Custom storage key
+        
+        // Database Configuration
+        Schema: "public", // Default schema
+        DB: &supabase.DBOptions{
+            Schema: "custom_schema",
+        },
+        
+        // Realtime Configuration
+        RealtimeHeartbeatInterval: 30000, // 30 seconds
+        RealtimeTimeout:           10000, // 10 seconds
+        
+        // Global Configuration
+        Global: &supabase.GlobalOptions{
+            Headers: map[string]string{
+                "X-Global-Header": "value",
+            },
+        },
+        
+        // Custom Auth Token Callback
+        AccessToken: func() (string, error) {
+            // Return custom access token
+            return getCustomToken(), nil
+        },
+        
+        // Debug Logging
+        Debug: true,
     },
-    Headers: map[string]string{
-        "X-Custom-Header": "value",
-    },
-    Schema:             "public",
-    AutoRefreshToken:   true,
-    PersistSession:     true,
-    DetectSessionInURL: true,
-    
-    // OAuth flow type ("implicit" or "pkce")
-    FlowType:           "pkce",
-    
-    // Enable debug logging
-    Debug:              true,
-    
-    // Custom storage key for session
-    StorageKey:         "my-app-auth-token",
-    
-    // Third-party auth integration
-    // When set, client.Auth cannot be used
-    AccessToken: func() (string, error) {
-        // Return JWT from your auth provider
-        return getMyAuthToken(), nil
-    },
-}
+)
+```
 
-client, err := supabase.NewClient(supabaseURL, supabaseKey, options)
+## Architecture
+
+The client follows a modular architecture with five main components:
+
+```
+supabase-go/
+├── client.go              # Main client with unified API
+├── pkg/
+│   ├── auth/             # Authentication & user management
+│   ├── postgrest/        # Database queries via PostgREST
+│   ├── storage/          # File storage operations
+│   ├── realtime/         # WebSocket-based real-time subscriptions
+│   └── functions/        # Edge function invocations
+└── examples/             # Comprehensive examples
+```
+
+Each package can be used independently or through the unified main client.
+
+### Main Client Methods
+
+The main `Client` provides convenient access to all sub-clients:
+
+```go
+// Database operations
+client.From("table")          // Query builder
+client.Schema("schema")       // Switch schema
+client.Rpc("function", args)  // Call RPC function
+
+// Realtime operations
+client.Channel("channel-name", options) // Create channel
+client.GetChannels()                    // List all channels
+client.RemoveChannel(channel)           // Remove specific channel
+client.RemoveAllChannels()              // Remove all channels
+
+// Edge Functions (getter pattern)
+client.Functions()  // Get Functions client with current auth
+
+// Direct sub-client access
+client.Auth      // Auth client
+client.DB        // PostgREST client
+client.Storage   // Storage client
+client.Realtime  // Realtime client
 ```
 
 ## Examples
 
-See the [examples](./examples) directory for complete working examples:
+The [examples](./examples) directory contains comprehensive examples for all features:
 
-- [Authentication](./examples/auth/main.go)
-- [Database Operations](./examples/database/main.go)
-- [Storage](./examples/storage/main.go)
-- [Edge Functions](./examples/functions/main.go)
-- [Realtime](./examples/realtime/main.go)
-- [Advanced Client Options](./examples/client/advanced_options.go)
+### Authentication
+- [Basic Auth](./examples/auth) - Sign up, sign in, sign out
+- [MFA](./examples/mfa) - Multi-factor authentication (TOTP, Phone, WebAuthn)
+- [Web3](./examples/web3) - Ethereum and Solana authentication
+- [WebAuthn/Passkeys](./examples/webauthn_passkey) - Passwordless authentication
+- [Admin](./examples/admin) - User management and admin operations
+- [Session](./examples/session) - Session management and refresh
 
-## API Reference
+### Database
+- [PostgREST](./examples/postgrest) - Basic CRUD operations
+- [Advanced Filters](./examples/advanced_filters) - Complex queries and filters
+- [Database](./examples/database) - Schema switching, RPC functions
+
+### Storage
+- [Storage](./examples/storage) - File upload, download, signed URLs
+- [Storage Analytics](./examples/storage_analytics.go) - Analytics bucket tracking
+
+### Realtime
+- [Realtime](./examples/realtime) - Channels, broadcast, presence, Postgres changes
+
+### Edge Functions
+- [Functions](./examples/functions) - Function invocation, different body types
 
 ### Client
+- [Client](./examples/client) - Main client initialization and usage
 
-The main `Client` provides access to all Supabase services:
+## Feature Parity
 
-- `client.Auth` - Authentication client
-- `client.DB` - Database (PostgREST) client
-- `client.Storage` - Storage client
-- `client.Functions` - Edge Functions client
-- `client.Realtime` - Realtime client
+See [FEATURE_PARITY.md](./FEATURE_PARITY.md) for a detailed comparison with supabase-js.
 
-### Helper Methods
+| Component       | Feature Parity | Status           |
+| --------------- | -------------- | ---------------- |
+| **Auth**        | 98%            | ✅ Complete      |
+| **PostgREST**   | 98%            | ✅ Complete      |
+| **Storage**     | 98%            | ✅ Complete      |
+| **Realtime**    | 95%            | ✅ Complete      |
+| **Functions**   | 98%            | ✅ Complete      |
+| **Main Client** | 99%            | ✅ Complete      |
+
+## Go-Specific Advantages
+
+This client leverages Go's strengths:
+
+1. **🔒 Type Safety** - Compile-time type checking and strong typing
+2. **⚡ Performance** - Efficient memory usage and fast execution
+3. **🔄 Concurrency** - Goroutines for auto-refresh and background tasks
+4. **📝 Context Support** - Native `context.Context` for cancellation and timeouts
+5. **📤 Streaming** - `io.Reader` support for efficient file handling
+6. **🔐 Thread Safety** - Mutex-protected shared state
+7. **🎯 Idiomatic** - Follows Go best practices and conventions
+
+## Documentation
+
+Each package contains detailed documentation:
+
+- [Auth README](./pkg/auth/README.md) - Authentication methods, MFA, OAuth, Web3
+- [PostgREST README](./pkg/postgrest/README.md) - Query building, filters, transforms
+- [Storage README](./pkg/storage/README.md) - File operations, signed URLs, transformations
+- [Realtime README](./pkg/realtime/README.md) - Channels, broadcast, presence
+- [Functions README](./pkg/functions/README.md) - Edge function invocation
+
+Additionally, all types and methods have comprehensive inline documentation accessible via `go doc`:
+
+```bash
+# View package documentation
+go doc github.com/rusmanplatd/supabase-go
+
+# View specific type
+go doc github.com/rusmanplatd/supabase-go/pkg/auth.Client
+
+# View specific method
+go doc github.com/rusmanplatd/supabase-go/pkg/auth.Client.SignInWithPassword
+```
+
+## Error Handling
+
+The client provides typed errors for better error handling:
 
 ```go
-// Shorthand for database operations
-client.From("table")        // Same as client.DB.From("table")
-client.Schema("schema")     // Same as client.DB.Schema("schema")
-client.Rpc("function", ...) // Same as client.DB.Rpc("function", ...)
+// Main client errors
+var (
+    ErrInvalidURL    = errors.New("invalid Supabase URL")
+    ErrMissingAPIKey = errors.New("missing API key")
+)
 
-// Shorthand for realtime
-client.Channel("name", ...)            // Same as client.Realtime.Channel("name", ...)
-client.GetChannels()                   // Same as client.Realtime.GetChannels()
-client.RemoveChannel(channel)          // Same as client.Realtime.RemoveChannel(channel)
-client.RemoveAllChannels()             // Same as client.Realtime.RemoveAllChannels()
+// Auth errors
+if err != nil {
+    if errors.Is(err, auth.ErrSessionNotFound) {
+        // Handle missing session
+    } else if errors.Is(err, auth.ErrInvalidCredentials) {
+        // Handle invalid credentials
+    }
+}
+
+// PostgREST errors
+if err != nil {
+    var pgErr *postgrest.Error
+    if errors.As(err, &pgErr) {
+        fmt.Printf("PostgREST error: %s (code: %s)\n", pgErr.Message, pgErr.Code)
+    }
+}
+
+// Storage errors
+if err != nil {
+    var storageErr *storage.StorageError
+    if errors.As(err, &storageErr) {
+        fmt.Printf("Storage error: %s (%d)\n", storageErr.Message, storageErr.StatusCode)
+    }
+}
+
+// Functions errors
+if err != nil {
+    switch e := err.(type) {
+    case *functions.FunctionsError:
+        fmt.Printf("Function error: %s\n", e.Message)
+    case *functions.FunctionsRelayError:
+        fmt.Printf("Relay error: %s\n", e.Message)
+    case *functions.FunctionsHTTPError:
+        fmt.Printf("HTTP error: %d\n", e.StatusCode)
+    }
+}
+```
+
+## Thread Safety
+
+The client is designed to be thread-safe:
+
+- **Auth Client**: Session state is protected by mutexes, safe for concurrent access
+- **PostgREST Client**: Immutable query builders, safe for concurrent queries
+- **Storage Client**: Stateless operations, fully concurrent
+- **Realtime Client**: Thread-safe channel management and event handling
+- **Functions Client**: Stateless operations, fully concurrent
+
+```go
+// Safe to use from multiple goroutines
+var wg sync.WaitGroup
+for i := 0; i < 10; i++ {
+    wg.Add(1)
+    go func(id int) {
+        defer wg.Done()
+        
+        var users []User
+        _, err := client.From("users").
+            Select("*").
+            Eq("id", id).
+            Execute(&users)
+        if err != nil {
+            log.Printf("Error: %v", err)
+        }
+    }(i)
+}
+wg.Wait()
 ```
 
 ## Testing
 
-```bash
-# Run unit tests
-go test ./pkg/... -v
+The project includes comprehensive tests:
 
-# Run integration tests (requires Supabase project)
-export SUPABASE_URL="https://your-project.supabase.co"
-export SUPABASE_KEY="your-anon-key"
-go test ./tests/integration/... -v
+```bash
+# Run all tests
+go test ./...
+
+# Run with coverage
+go test -cover ./...
+
+# Run specific package tests
+go test ./pkg/auth
+go test ./pkg/postgrest
+go test ./pkg/storage
+go test ./pkg/realtime
+go test ./pkg/functions
+
+# Run with verbose output
+go test -v ./...
 ```
 
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome! This project aims to maintain full feature parity with supabase-js while following Go best practices.
+
+### Development Guidelines
+
+1. **Feature Parity**: New features should match supabase-js behavior
+2. **Naming**: Use 1:1 naming conventions with supabase-js
+3. **Documentation**: Add inline documentation and update READMEs
+4. **Tests**: Include comprehensive tests for new features
+5. **Examples**: Add examples demonstrating new functionality
+6. **Type Safety**: Leverage Go's type system
+7. **Idiomatic Go**: Follow Go best practices and conventions
+
+## Roadmap
+
+The client is currently **production-ready** with comprehensive feature parity. Future enhancements may include:
+
+- [ ] Enhanced schema type generation (experimental)
+- [ ] Additional real-world examples
+- [ ] Performance benchmark suite
+- [ ] Expanded integration test suite
+- [ ] Code generation from Supabase schema
+
+## Resources
+
+- [Supabase Documentation](https://supabase.com/docs)
+- [supabase-js Reference](https://supabase.com/docs/reference/javascript/introduction)
+- [Go Package Documentation](https://pkg.go.dev/github.com/rusmanplatd/supabase-go)
 
 ## License
 
-MIT License - see LICENSE file for details
+This project is licensed under the MIT License.
 
 ## Acknowledgments
 
-This library is inspired by the official [supabase-js](https://github.com/supabase/supabase-js) TypeScript client and aims to provide similar functionality for Go developers.
+This client is built to match the API and behavior of [supabase-js](https://github.com/supabase/supabase-js), the official JavaScript client maintained by Supabase.
 
-## Related Projects
+---
 
-- [supabase-js](https://github.com/supabase/supabase-js) - Official JavaScript client
-- [postgrest-go](https://github.com/supabase-community/postgrest-go) - PostgREST client for Go
-- [gotrue-go](https://github.com/supabase-community/gotrue-go) - GoTrue client for Go
+**Built with ❤️ for the Go and Supabase communities**

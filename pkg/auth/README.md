@@ -5,10 +5,14 @@ This document provides a comprehensive comparison between the JavaScript (`@supa
 ## Table of Contents
 
 - [Architecture Overview](#architecture-overview)
+- [Quick Start](#quick-start)
 - [Core Authentication Methods](#core-authentication-methods)
 - [Multi-Factor Authentication (MFA)](#multi-factor-authentication-mfa)
+- [WebAuthn & Passkey Support](#webauthn--passkey-support)
 - [Web3 Authentication](#web3-authentication)
 - [OAuth Server API](#oauth-server-api)
+- [JWKS (JSON Web Key Set) Management](#jwks-json-web-key-set-management)
+- [Process Locks (Concurrency Control)](#process-locks-concurrency-control)
 - [Admin API](#admin-api)
 - [Session Management](#session-management)
 - [Type Safety & Error Handling](#type-safety--error-handling)
@@ -65,6 +69,91 @@ type Client struct {
 - Thread-safe session management using mutexes
 - Modular API design (Admin, MFA, OAuth, Web3)
 - Manual goroutine-based auto-refresh
+
+## Quick Start
+
+### Installation
+
+#### JavaScript
+
+```bash
+npm install @supabase/supabase-js
+```
+
+#### Golang
+
+```bash
+go get github.com/yourusername/supabase-go/pkg/auth
+```
+
+### Initialize Client
+
+#### JavaScript
+
+```javascript
+import { createClient } from '@supabase/supabase-js'
+
+const supabase = createClient(
+  'https://your-project.supabase.co',
+  'your-anon-key'
+)
+```
+
+#### Golang
+
+```go
+import "github.com/yourusername/supabase-go/pkg/auth"
+
+client := auth.NewClient(
+    "https://your-project.supabase.co/auth/v1",
+    "your-anon-key",
+    nil, // Use default options
+)
+defer client.Close() // Cleanup goroutines
+```
+
+### Basic Usage
+
+#### JavaScript
+
+```javascript
+// Sign up
+const { data, error } = await supabase.auth.signUp({
+  email: 'user@example.com',
+  password: 'password123'
+})
+
+// Sign in
+const { data, error } = await supabase.auth.signInWithPassword({
+  email: 'user@example.com',
+  password: 'password123'
+})
+
+// Get user
+const { data: { user } } = await supabase.auth.getUser()
+```
+
+#### Golang
+
+```go
+// Sign up
+authResp, err := client.SignUp("user@example.com", "password123", nil)
+if err != nil {
+    log.Fatal(err)
+}
+
+// Sign in
+authResp, err := client.SignInWithPassword("user@example.com", "password123")
+if err != nil {
+    log.Fatal(err)
+}
+
+// Get user
+user, err := client.GetUser()
+if err != nil {
+    log.Fatal(err)
+}
+```
 
 ## Core Authentication Methods
 
@@ -306,6 +395,181 @@ client.MFA.Enroll(auth.MFAEnrollWebAuthnParams{
     FriendlyName: "YubiKey",
 })
 ```
+
+## WebAuthn & Passkey Support
+
+The Go client provides comprehensive WebAuthn support for passwordless authentication using hardware security keys, biometrics, and passkeys.
+
+### Features
+
+- **Passkey Enrollment**: Register platform authenticators (Face ID, Touch ID, Windows Hello)
+- **Security Key Support**: Hardware tokens like YubiKey, Titan Key
+- **Attestation Verification**: Cryptographic proof of authenticator properties
+- **Discoverable Credentials**: Resident keys for true passwordless auth
+- **Multiple Transports**: USB, NFC, BLE, Internal
+
+### Enroll Passkey
+
+#### Golang
+
+```go
+// Initialize WebAuthn
+webauthn := auth.NewWebAuthn(client)
+
+// Enroll a passkey (platform authenticator)
+enrollResp, err := webauthn.EnrollPasskey(&auth.MFAEnrollWebAuthnParams{
+    FactorType:   auth.FactorTypeWebAuthn,
+    FriendlyName: "My iPhone",
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+// The response includes credential creation options
+// which should be passed to the browser's WebAuthn API
+fmt.Printf("Challenge: %s\n", enrollResp.TOTP.Challenge)
+```
+
+### Verify Passkey Registration
+
+#### Golang
+
+```go
+// After user completes registration in browser
+registrationResp := &auth.RegistrationResponseJSON{
+    ID:     "credential-id",
+    RawID:  "base64url-encoded-raw-id",
+    Type:   "public-key",
+    Response: auth.AttestationResponseJSON{
+        ClientDataJSON:    "base64url-client-data",
+        AttestationObject: "base64url-attestation",
+    },
+}
+
+verifyResp, err := webauthn.VerifyPasskeyEnrollment(
+    factorID, 
+    challengeID, 
+    registrationResp,
+)
+if err != nil {
+    log.Fatal(err)
+}
+
+fmt.Println("Passkey enrolled successfully!")
+```
+
+### Authenticate with Passkey
+
+#### Golang
+
+```go
+// Create authentication challenge
+challengeResp, err := client.MFA.Challenge(auth.MFAChallengeTOTPParams{
+    FactorID: passkeyFactorID,
+})
+if err != nil {
+    log.Fatal(err)
+}
+
+// After user authenticates in browser
+authResp := &auth.AuthenticationResponseJSON{
+    ID:    "credential-id",
+    RawID: "base64url-encoded-raw-id",
+    Type:  "public-key",
+    Response: auth.AuthenticatorResponseJSON{
+        ClientDataJSON:    "base64url-client-data",
+        AuthenticatorData: "base64url-auth-data",
+        Signature:         "base64url-signature",
+    },
+}
+
+// Verify authentication
+verifyResp, err := webauthn.VerifyPasskeyAuthentication(
+    factorID,
+    challengeID,
+    authResp,
+)
+if err != nil {
+    log.Fatal(err)
+}
+
+fmt.Println("Authenticated with passkey!")
+```
+
+### Detect Passkey Support
+
+#### Golang
+
+```go
+// Check if a credential is a passkey
+isPasskey := webauthn.IsPasskey(&auth.ClientExtensionResultsJSON{
+    CredProps: &auth.CredentialPropertiesOutput{
+        RK: true, // Resident key = passkey
+    },
+})
+
+if isPasskey {
+    fmt.Println("This is a discoverable passkey credential")
+}
+
+// Get authenticator attachment
+attachment, err := webauthn.GetAuthenticatorAttachment(authenticatorData)
+if err != nil {
+    log.Fatal(err)
+}
+
+switch attachment {
+case "platform":
+    fmt.Println("Platform authenticator (e.g., Touch ID, Face ID)")
+case "cross-platform":
+    fmt.Println("Cross-platform authenticator (e.g., YubiKey)")
+}
+```
+
+### WebAuthn Configuration Options
+
+#### Golang
+
+```go
+// Configure WebAuthn enrollment with all options
+enrollParams := &auth.MFAEnrollWebAuthnParams{
+    FactorType:   auth.FactorTypeWebAuthn,
+    FriendlyName: "My Security Key",
+    
+    // Authenticator selection criteria
+    AuthenticatorSelection: &auth.AuthenticatorSelectionCriteria{
+        AuthenticatorAttachment: "cross-platform", // or "platform"
+        ResidentKey:             "required",        // "required", "preferred", "discouraged"
+        RequireResidentKey:      true,
+        UserVerification:        "required",        // "required", "preferred", "discouraged"
+    },
+    
+    // Cryptographic parameters
+    PubKeyCredParams: []auth.PublicKeyCredentialParameters{
+        {Type: "public-key", Alg: -7},  // ES256
+        {Type: "public-key", Alg: -257}, // RS256
+    },
+    
+    // Timeout in milliseconds
+    Timeout: 60000,
+    
+    // Attestation preference
+    Attestation: "none", // "none", "indirect", "direct"
+    
+    // Extensions
+    Extensions: map[string]interface{}{
+        "credProps": true,
+    },
+}
+
+enrollResp, err := client.MFA.Enroll(enrollParams)
+```
+
+**WebAuthn Standards:**
+- **FIDO2**: Modern passwordless standard
+- **CTAP2**: Client-to-Authenticator Protocol
+- **W3C WebAuthn**: Browser API specification
+- **Passkeys**: Synced FIDO credentials (iCloud Keychain, Google Password Manager)
 
 ## Web3 Authentication
 
@@ -749,6 +1013,181 @@ revokeResp, err := client.OAuth.RevokeGrant(auth.OAuthRevokeGrantParams{
 })
 ```
 
+## JWKS (JSON Web Key Set) Management
+
+The Go client provides built-in JWKS management with automatic caching for JWT token verification.
+
+### Features
+
+- **Automatic Caching**: JWKS are cached globally across all client instances
+- **TTL Management**: 10-minute cache expiration (configurable)
+- **Thread-Safe**: Concurrent access handled with mutexes
+- **Performance Optimized**: Reduces network calls in high-traffic environments
+
+### Get JWKS
+
+#### Golang
+
+```go
+// Get JWKS (uses cache if available)
+jwks, err := client.GetJWKS()
+if err != nil {
+    log.Fatal(err)
+}
+
+for _, key := range jwks.Keys {
+    fmt.Printf("Key ID: %s, Algorithm: %s\n", key.Kid, key.Alg)
+}
+```
+
+### Get Specific Key by ID
+
+#### Golang
+
+```go
+// Retrieve a specific JWK by key ID
+jwk, err := client.GetJWKByKeyID("key-id-123")
+if err != nil {
+    log.Fatal(err)
+}
+
+fmt.Printf("Key Type: %s\n", jwk.Kty)
+fmt.Printf("Algorithm: %s\n", jwk.Alg)
+```
+
+### Cache Management
+
+#### Golang
+
+```go
+// Check if JWKS cache is expired
+if client.IsJWKSCacheExpired() {
+    fmt.Println("JWKS cache is expired, will refresh on next request")
+}
+
+// Force refresh of JWKS cache
+jwks, err := client.RefreshJWKS()
+if err != nil {
+    log.Fatal(err)
+}
+
+// Get global cache statistics
+stats := auth.GetGlobalJWKSCacheStats()
+fmt.Printf("Total cached entries: %v\n", stats["total_entries"])
+
+// Cleanup expired caches
+removed := auth.CleanupExpiredJWKSCaches()
+fmt.Printf("Removed %d expired cache entries\n", removed)
+
+// Clear all JWKS caches (all instances)
+auth.ClearAllJWKSCaches()
+```
+
+**Note:** JWKS management is primarily a Golang feature as JavaScript environments typically rely on the server-side verification handled by Supabase Auth API.
+
+## Process Locks (Concurrency Control)
+
+The Go client includes built-in process-level locking for thread-safe operations in concurrent environments.
+
+### Features
+
+- **Exclusive Locks**: Prevent race conditions during auth operations
+- **Timeout Support**: Configurable acquire timeouts
+- **Thread-Safe**: Built on Go's sync primitives
+- **Non-Blocking Tries**: Attempt lock acquisition without waiting
+
+### Configure Locking
+
+#### Golang
+
+```go
+// Enable locking in client options
+client := auth.NewClient(url, key, &auth.ClientOptions{
+    LockConfig: &auth.LockConfig{
+        Enabled:        true,
+        DefaultTimeout: 5 * time.Second,
+        Debug:          false,
+    },
+})
+```
+
+### Execute with Lock
+
+#### Golang
+
+```go
+// Execute a function with automatic locking
+err := client.WithLock("auth-operation", 5000, func() error {
+    // Your thread-safe code here
+    return client.SignInWithPassword("user@example.com", "password")
+})
+if err != nil {
+    if auth.IsLockTimeoutError(err) {
+        log.Println("Failed to acquire lock within timeout")
+    } else {
+        log.Printf("Operation failed: %v", err)
+    }
+}
+```
+
+### Try Lock (Non-Blocking)
+
+#### Golang
+
+```go
+// Attempt to acquire lock without waiting
+release, acquired := client.TryLock("auth-operation")
+if !acquired {
+    log.Println("Lock is currently held by another goroutine")
+    return
+}
+defer release()
+
+// Perform locked operation
+// ...
+```
+
+### Lock Monitoring
+
+#### Golang
+
+```go
+// Get information about all locks
+lockInfo := client.GetLockInfo()
+for name, info := range lockInfo {
+    fmt.Printf("Lock: %s, Locked: %v, Waiting: %d\n", 
+        name, info.Locked, info.Waiting)
+}
+
+// Check if locking is enabled
+if client.IsLockEnabled() {
+    fmt.Println("Process locking is enabled")
+}
+
+// Clear all locks (use with caution in development only)
+client.ClearLocks()
+```
+
+### Low-Level Lock API
+
+#### Golang
+
+```go
+// Use the global process lock directly
+result, err := auth.ProcessLock("critical-section", 3000, func() (string, error) {
+    // Critical section code
+    return "result", nil
+})
+
+// Create a custom lock limiter
+limiter := auth.NewProcessLimiter()
+result, err := auth.ExecuteWithLock(limiter, "my-lock", 5000, func() (int, error) {
+    return 42, nil
+})
+```
+
+**Note:** Process locking is a Golang-specific feature for concurrent server environments. JavaScript's single-threaded nature doesn't require explicit process locks.
+
 ## Admin API - Extended Features
 
 ### Generate Auth Link
@@ -1188,6 +1627,32 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 })
 ```
 
+### Storage Helper Methods (Go)
+
+The Go client provides additional helper methods for granular storage access:
+
+```go
+// Get only tokens from storage
+tokens, err := client.GetTokensFromStorage()
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Printf("Access Token: %s\n", tokens["access_token"])
+
+// Get only user data from storage  
+user, err := client.GetUserFromStorage()
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Printf("User Email: %s\n", user.Email)
+
+// Update only user data in storage (without full session)
+err = client.UpdateUserInStorage(updatedUser)
+if err != nil {
+    log.Fatal(err)
+}
+```
+
 ### Auth State Change Listeners
 
 #### JavaScript
@@ -1374,15 +1839,25 @@ client := auth.NewClient(url, key, &auth.ClientOptions{
 ```
 pkg/auth/
 ├── client.go          # Main client
+├── client_helpers.go  # Helper utilities
 ├── types.go           # Core types
 ├── errors.go          # Error types
 ├── mfa.go             # MFA API
 ├── mfa_types.go       # MFA types
-├── web3.go            # Web3 API
+├── web3.go            # Web3 functionality
+├── web3_api.go        # Web3 API wrapper
 ├── web3_types.go      # Web3 types
-├── oauth_server.go    # OAuth API
+├── webauthn.go        # WebAuthn/Passkey support
+├── oauth_server.go    # OAuth Server API
+├── oauth_server_types.go # OAuth types
 ├── admin.go           # Admin API
-└── pkce.go            # PKCE helpers
+├── pkce.go            # PKCE helpers
+├── jwks.go            # JWKS management
+├── locks.go           # Process locks
+├── session_storage.go # Session persistence
+├── retry.go           # Retry logic
+├── response_parser.go # Response handling
+└── base64url.go       # Base64URL encoding
 ```
 
 ### 6. **Testing Approach**
@@ -1659,6 +2134,22 @@ if err != nil {
 | Debug Logging           | ✅         | ✅     | Custom logger interface           |
 | Custom Storage          | ✅         | ✅     | Pluggable interface               |
 | Lifecycle Management    | ✅         | ✅     | Cleanup/close                     |
+| **JWKS Management**     | ❌         | ✅     | Go-specific feature               |
+| Get JWKS                | ❌         | ✅     | With automatic caching            |
+| Get Key by ID           | ❌         | ✅     | Retrieve specific JWK             |
+| Cache Management        | ❌         | ✅     | TTL-based caching                 |
+| Global Cache Stats      | ❌         | ✅     | Multi-instance optimization       |
+| **Process Locks**       | ❌         | ✅     | Go-specific feature               |
+| Lock Configuration      | ❌         | ✅     | Timeout, debug options            |
+| Execute with Lock       | ❌         | ✅     | Automatic lock/unlock             |
+| Try Lock                | ❌         | ✅     | Non-blocking acquisition          |
+| Lock Monitoring         | ❌         | ✅     | Stats and debugging               |
+| **WebAuthn/Passkeys**   | ✅         | ✅     | Full parity                       |
+| Passkey Enrollment      | ✅         | ✅     | Platform authenticators           |
+| Security Keys           | ✅         | ✅     | Cross-platform authenticators     |
+| Attestation Verify      | ✅         | ✅     | Cryptographic validation          |
+| Discoverable Creds      | ✅         | ✅     | Resident keys support             |
+| WebAuthn Config         | ✅         | ✅     | Full options support              |
 
 ## Conclusion
 
@@ -1670,6 +2161,14 @@ Both implementations provide **feature parity** with comprehensive support for:
 - ✅ OAuth Server API
 - ✅ Admin API
 - ✅ Advanced session management
+- ✅ WebAuthn & Passkey support
+
+**Golang-Specific Advanced Features:**
+
+- ✅ JWKS (JSON Web Key Set) management with global caching
+- ✅ Process-level locking for concurrent operations
+- ✅ Enhanced thread-safety with mutexes
+- ✅ Structured concurrency with goroutines
 
 **Choose JavaScript/TypeScript when:**
 
@@ -1685,5 +2184,7 @@ Both implementations provide **feature parity** with comprehensive support for:
 - Prefer compile-time type safety
 - Want explicit error handling
 - Building microservices or APIs
+- Require advanced security features (JWKS management, process locks)
+- Need thread-safe operations in multi-goroutine environments
 
-Both implementations follow Supabase Auth best practices and maintain API consistency where language idioms allow.
+Both implementations follow Supabase Auth best practices and maintain API consistency where language idioms allow. The Go implementation provides additional enterprise-grade features for server-side deployments, including advanced caching, locking mechanisms, and comprehensive WebAuthn/Passkey support.
