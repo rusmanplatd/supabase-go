@@ -22,6 +22,7 @@ type Builder struct {
 	httpClient    *http.Client
 	ctx           context.Context
 	isMaybeSingle bool
+	throwOnError  bool
 }
 
 // newBuilder creates a new base builder
@@ -33,6 +34,13 @@ func newBuilder(url *url.URL, headers map[string]string, schema string, httpClie
 		httpClient: httpClient,
 		ctx:        context.Background(),
 	}
+}
+
+// ThrowOnError sets the throwOnError flag
+// If true, errors will be returned directly instead of being wrapped in PostgrestResponse
+func (b *Builder) ThrowOnError() *Builder {
+	b.throwOnError = true
+	return b
 }
 
 // execute performs the HTTP request and returns the response

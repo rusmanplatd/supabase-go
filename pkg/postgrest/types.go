@@ -61,6 +61,12 @@ type OrderOptions struct {
 	ReferencedTable string // Set this to order a referenced table by its columns
 }
 
+// OrOptions contains options for OR filter operations
+type OrOptions struct {
+	ForeignTable    string // Deprecated: use ReferencedTable
+	ReferencedTable string // Set this to filter on referenced tables
+}
+
 // PostgrestResponse represents a PostgREST response
 type PostgrestResponse struct {
 	Data       interface{}     `json:"data"`

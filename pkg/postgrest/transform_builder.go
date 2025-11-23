@@ -215,6 +215,20 @@ func (tb *TransformBuilder) Explain(options *ExplainOptions) *Builder {
 	return tb.Builder
 }
 
+// MaxAffected sets the maximum number of rows that can be affected by the query
+// Only available in PostgREST v13+ and only works with PATCH and DELETE methods
+func (tb *TransformBuilder) MaxAffected(value int) *TransformBuilder {
+	tb.appendHeader("Prefer", "handling=strict")
+	tb.appendHeader("Prefer", fmt.Sprintf("max-affected=%d", value))
+	return tb
+}
+
+// SetHeader sets an HTTP header for the request
+func (tb *TransformBuilder) SetHeader(name, value string) *TransformBuilder {
+	tb.setHeader(name, value)
+	return tb
+}
+
 // Rollback rolls back the query
 // Data will still be returned, but the query is not committed
 func (tb *TransformBuilder) Rollback() *TransformBuilder {

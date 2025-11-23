@@ -1,9 +1,11 @@
 package postgrest
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -167,7 +169,7 @@ func (qb *QueryBuilder) Select(columns string, options *SelectOptions) *FilterBu
 // Insert performs an INSERT operation
 func (qb *QueryBuilder) Insert(data interface{}, options *InsertOptions) *FilterBuilder {
 	if options == nil {
-		options = &InsertOptions{Returning: "representation"}
+		options = &InsertOptions{}
 	}
 
 	fb := newFilterBuilder(qb.client, "POST", qb.url.String(), data)
@@ -185,6 +187,30 @@ func (qb *QueryBuilder) Insert(data interface{}, options *InsertOptions) *Filter
 		}
 	}
 
+	// Handle array inserts - auto-detect columns
+	if arr, ok := data.([]interface{}); ok && len(arr) > 0 {
+		columns := make(map[string]bool)
+		for _, item := range arr {
+			if m, ok := item.(map[string]interface{}); ok {
+				for k := range m {
+					columns[k] = true
+				}
+			}
+		}
+		if len(columns) > 0 {
+			colNames := make([]string, 0, len(columns))
+			for k := range columns {
+				colNames = append(colNames, fmt.Sprintf("\"%s\"", k))
+			}
+			fb.params["columns"] = strings.Join(colNames, ",")
+		}
+	}
+
+	// Handle defaultToNull option
+	if !options.DefaultToNull {
+		fb.appendHeader("Prefer", "missing=default")
+	}
+
 	if options.OnConflict != "" {
 		fb.params["on_conflict"] = options.OnConflict
 	}
@@ -195,7 +221,7 @@ func (qb *QueryBuilder) Insert(data interface{}, options *InsertOptions) *Filter
 // Update performs an UPDATE operation
 func (qb *QueryBuilder) Update(data interface{}, options *UpdateOptions) *FilterBuilder {
 	if options == nil {
-		options = &UpdateOptions{Returning: "representation"}
+		options = &UpdateOptions{}
 	}
 
 	fb := newFilterBuilder(qb.client, "PATCH", qb.url.String(), data)
@@ -219,7 +245,7 @@ func (qb *QueryBuilder) Update(data interface{}, options *UpdateOptions) *Filter
 // Upsert performs an UPSERT operation
 func (qb *QueryBuilder) Upsert(data interface{}, options *UpsertOptions) *FilterBuilder {
 	if options == nil {
-		options = &UpsertOptions{Returning: "representation"}
+		options = &UpsertOptions{}
 	}
 
 	fb := newFilterBuilder(qb.client, "POST", qb.url.String(), data)
@@ -237,6 +263,30 @@ func (qb *QueryBuilder) Upsert(data interface{}, options *UpsertOptions) *Filter
 		fb.appendHeader("Prefer", fmt.Sprintf("count=%s", options.Count))
 	}
 
+	// Handle array upserts - auto-detect columns
+	if arr, ok := data.([]interface{}); ok && len(arr) > 0 {
+		columns := make(map[string]bool)
+		for _, item := range arr {
+			if m, ok := item.(map[string]interface{}); ok {
+				for k := range m {
+					columns[k] = true
+				}
+			}
+		}
+		if len(columns) > 0 {
+			colNames := make([]string, 0, len(columns))
+			for k := range columns {
+				colNames = append(colNames, fmt.Sprintf("\"%s\"", k))
+			}
+			fb.params["columns"] = strings.Join(colNames, ",")
+		}
+	}
+
+	// Handle defaultToNull option
+	if !options.DefaultToNull {
+		fb.appendHeader("Prefer", "missing=default")
+	}
+
 	if options.OnConflict != "" {
 		fb.params["on_conflict"] = options.OnConflict
 	}
@@ -247,7 +297,7 @@ func (qb *QueryBuilder) Upsert(data interface{}, options *UpsertOptions) *Filter
 // Delete performs a DELETE operation
 func (qb *QueryBuilder) Delete(options *DeleteOptions) *FilterBuilder {
 	if options == nil {
-		options = &DeleteOptions{Returning: "representation"}
+		options = &DeleteOptions{}
 	}
 
 	fb := newFilterBuilder(qb.client, "DELETE", qb.url.String(), nil)
@@ -363,7 +413,20 @@ func (fb *FilterBuilder) IsDistinct(column string, value interface{}) *FilterBui
 
 // In adds an IN filter
 func (fb *FilterBuilder) In(column string, values []string) *FilterBuilder {
-	fb.params[column] = fmt.Sprintf("in.(%s)", strings.Join(values, ","))
+	// Postgrest reserved characters regexp
+	postgrestReservedCharsRegexp := regexp.MustCompile(`[,()]`)
+
+	// Clean values by escaping reserved characters
+	cleanedValues := make([]string, len(values))
+	for i, val := range values {
+		if postgrestReservedCharsRegexp.MatchString(val) {
+			cleanedValues[i] = fmt.Sprintf(`"%s"`, val)
+		} else {
+			cleanedValues[i] = val
+		}
+	}
+
+	fb.params[column] = fmt.Sprintf("in.(%s)", strings.Join(cleanedValues, ","))
 	return fb
 }
 
@@ -454,8 +517,20 @@ func (fb *FilterBuilder) Not(column, operator, value string) *FilterBuilder {
 }
 
 // Or adds an OR filter
-func (fb *FilterBuilder) Or(filters string) *FilterBuilder {
-	fb.params["or"] = fmt.Sprintf("(%s)", filters)
+// Unlike most filters, filters is used as-is and needs to follow PostgREST syntax
+func (fb *FilterBuilder) Or(filters string, options *OrOptions) *FilterBuilder {
+	key := "or"
+	if options != nil {
+		// Handle deprecated ForeignTable
+		referencedTable := options.ReferencedTable
+		if referencedTable == "" && options.ForeignTable != "" {
+			referencedTable = options.ForeignTable
+		}
+		if referencedTable != "" {
+			key = referencedTable + ".or"
+		}
+	}
+	fb.params[key] = fmt.Sprintf("(%s)", filters)
 	return fb
 }
 
@@ -473,34 +548,53 @@ func (fb *FilterBuilder) Match(query map[string]interface{}) *FilterBuilder {
 	return fb
 }
 
-// Contains checks if column contains value (for arrays/ranges)
+// Contains checks if column contains value (for arrays/ranges/jsonb)
 func (fb *FilterBuilder) Contains(column string, value interface{}) *FilterBuilder {
 	switch v := value.(type) {
+	case string:
+		// range types can be inclusive '[', ']' or exclusive '(', ')' so just
+		// keep it simple and accept a string
+		fb.params[column] = fmt.Sprintf("cs.%s", v)
 	case []string:
+		// array
 		fb.params[column] = fmt.Sprintf("cs.{%s}", strings.Join(v, ","))
 	case []interface{}:
+		// array
 		vals := make([]string, len(v))
 		for i, val := range v {
 			vals[i] = fmt.Sprintf("%v", val)
 		}
 		fb.params[column] = fmt.Sprintf("cs.{%s}", strings.Join(vals, ","))
+	case map[string]interface{}:
+		// json
+		jsonBytes, _ := json.Marshal(v)
+		fb.params[column] = fmt.Sprintf("cs.%s", string(jsonBytes))
 	default:
 		fb.params[column] = fmt.Sprintf("cs.%v", value)
 	}
 	return fb
 }
 
-// ContainedBy checks if column is contained by value (for arrays/ranges)
+// ContainedBy checks if column is contained by value (for arrays/ranges/jsonb)
 func (fb *FilterBuilder) ContainedBy(column string, value interface{}) *FilterBuilder {
 	switch v := value.(type) {
+	case string:
+		// range
+		fb.params[column] = fmt.Sprintf("cd.%s", v)
 	case []string:
+		// array
 		fb.params[column] = fmt.Sprintf("cd.{%s}", strings.Join(v, ","))
 	case []interface{}:
+		// array
 		vals := make([]string, len(v))
 		for i, val := range v {
 			vals[i] = fmt.Sprintf("%v", val)
 		}
 		fb.params[column] = fmt.Sprintf("cd.{%s}", strings.Join(vals, ","))
+	case map[string]interface{}:
+		// json
+		jsonBytes, _ := json.Marshal(v)
+		fb.params[column] = fmt.Sprintf("cd.%s", string(jsonBytes))
 	default:
 		fb.params[column] = fmt.Sprintf("cd.%v", value)
 	}
@@ -540,9 +634,14 @@ func (fb *FilterBuilder) RangeAdjacent(column, rangeVal string) *FilterBuilder {
 // Overlaps checks if values overlap (for arrays/ranges)
 func (fb *FilterBuilder) Overlaps(column string, value interface{}) *FilterBuilder {
 	switch v := value.(type) {
+	case string:
+		// range
+		fb.params[column] = fmt.Sprintf("ov.%s", v)
 	case []string:
+		// array
 		fb.params[column] = fmt.Sprintf("ov.{%s}", strings.Join(v, ","))
 	case []interface{}:
+		// array
 		vals := make([]string, len(v))
 		for i, val := range v {
 			vals[i] = fmt.Sprintf("%v", val)
@@ -556,18 +655,22 @@ func (fb *FilterBuilder) Overlaps(column string, value interface{}) *FilterBuild
 
 // TextSearch performs full-text search
 func (fb *FilterBuilder) TextSearch(column, query string, options *TextSearchOptions) *FilterBuilder {
-	searchType := "plain"
-	config := ""
+	typePart := ""
+	configPart := ""
 
 	if options != nil {
-		if options.Type != "" {
-			searchType = options.Type
+		if options.Type == "plain" {
+			typePart = "pl"
+		} else if options.Type == "phrase" {
+			typePart = "ph"
+		} else if options.Type == "websearch" {
+			typePart = "w"
 		}
 		if options.Config != "" {
-			config = fmt.Sprintf("(%s)", options.Config)
+			configPart = fmt.Sprintf("(%s)", options.Config)
 		}
 	}
 
-	fb.params[column] = fmt.Sprintf("%s%sfts%s.%s", searchType, config, config, query)
+	fb.params[column] = fmt.Sprintf("%sfts%s.%s", typePart, configPart, query)
 	return fb
 }
