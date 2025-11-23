@@ -129,12 +129,24 @@ func NewClient(supabaseURL, supabaseKey string, options *ClientOptions) (*Client
 		},
 	)
 
+	// Initialize realtime client with auth token callback
 	client.Realtime = realtime.NewClient(
 		fmt.Sprintf("%s/realtime/v1", baseURL),
 		&realtime.ClientOptions{
-			HTTPClient: options.HTTPClient,
-			Headers:    headers,
-			APIKey:     supabaseKey,
+			HTTPClient:          options.HTTPClient,
+			Headers:             headers,
+			APIKey:              supabaseKey,
+			HeartbeatIntervalMs: options.RealtimeHeartbeatInterval,
+			Timeout:             options.RealtimeTimeout,
+			// Automatically provide fresh auth token
+			AccessToken: func() (string, error) {
+				session, err := client.Auth.GetSession()
+				if err == nil && session != nil && session.AccessToken != "" {
+					return session.AccessToken, nil
+				}
+				return "", nil
+			},
+			Logger: options.RealtimeLogger,
 		},
 	)
 

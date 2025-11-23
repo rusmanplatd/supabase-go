@@ -35,7 +35,7 @@ func main() {
 	fmt.Println("\n=== OR Filter ===")
 	resp, err = client.From("posts").
 		Select("*", nil).
-		Or("status.eq.published,status.eq.archived").
+		Or("status.eq.published,status.eq.archived", nil).
 		Execute()
 	if err != nil {
 		log.Printf("Error: %v\n", err)
@@ -113,7 +113,7 @@ func main() {
 	fmt.Println("\n=== Complex Query ===")
 	resp, err = client.From("posts").
 		Select("id, title, content, tags, author:users(name)", nil).
-		Or("status.eq.published,featured.eq.true").
+		Or("status.eq.published,featured.eq.true", nil).
 		Not("deleted_at", "is", "null").
 		Contains("tags", []string{"golang"}).
 		TextSearch("title", "supabase", &postgrest.TextSearchOptions{

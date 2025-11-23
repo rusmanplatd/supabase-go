@@ -24,6 +24,15 @@ type ClientOptions struct {
 
 	// DetectSessionInURL enables automatic OAuth session detection from URL
 	DetectSessionInURL bool
+
+	// RealtimeHeartbeatInterval is the interval for realtime heartbeat messages in milliseconds
+	RealtimeHeartbeatInterval int
+
+	// RealtimeTimeout is the default timeout for realtime operations in milliseconds
+	RealtimeTimeout int
+
+	// RealtimeLogger is a custom logger function for realtime events
+	RealtimeLogger func(kind, msg string, data interface{})
 }
 
 // DefaultClientOptions returns the default client options
