@@ -25,6 +25,23 @@ type ClientOptions struct {
 	// DetectSessionInURL enables automatic OAuth session detection from URL
 	DetectSessionInURL bool
 
+	// FlowType specifies the OAuth flow ("implicit" or "pkce")
+	// PKCE is recommended for mobile and server-side applications
+	FlowType string
+
+	// Debug enables debug logging for the auth client
+	Debug bool
+
+	// ThrowOnError makes auth methods throw errors instead of returning them
+	ThrowOnError bool
+
+	// UserStorage is an experimental storage provider for storing user profile
+	// separately from the session. Useful for cookie-based sessions.
+	UserStorage interface{}
+
+	// StorageKey is the key for storing the session in storage
+	StorageKey string
+
 	// RealtimeHeartbeatInterval is the interval for realtime heartbeat messages in milliseconds
 	RealtimeHeartbeatInterval int
 
@@ -33,6 +50,11 @@ type ClientOptions struct {
 
 	// RealtimeLogger is a custom logger function for realtime events
 	RealtimeLogger func(kind, msg string, data interface{})
+
+	// AccessToken is a callback function for third-party auth systems.
+	// When set, the auth namespace cannot be used.
+	// The function should return an access token or ID token (JWT) from the third-party SDK.
+	AccessToken func() (string, error)
 }
 
 // DefaultClientOptions returns the default client options

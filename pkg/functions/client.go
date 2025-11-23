@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -51,7 +52,7 @@ func (c *Client) SetAuth(token string) {
 }
 
 // Invoke invokes a function
-func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionResponse, error) {
+func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionsResponse, error) {
 	if options == nil {
 		options = &InvokeOptions{
 			Method: "POST",
@@ -77,10 +78,16 @@ func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionR
 		case []byte:
 			bodyReader = bytes.NewReader(v)
 			contentType = "application/octet-stream"
+		case io.Reader:
+			bodyReader = v
+			// Don't set content type for io.Reader, let user specify via headers
 		default:
 			jsonBody, err := json.Marshal(options.Body)
 			if err != nil {
-				return nil, err
+				return &FunctionsResponse{
+					Data:  nil,
+					Error: NewFunctionsFetchError(err),
+				}, err
 			}
 			bodyReader = bytes.NewReader(jsonBody)
 			contentType = "application/json"
@@ -100,12 +107,28 @@ func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionR
 	}
 
 	if err != nil {
-		return nil, err
+		fetchErr := NewFunctionsFetchError(err)
+		return &FunctionsResponse{
+			Data:  nil,
+			Error: fetchErr,
+		}, fetchErr
 	}
 
-	// Set headers
+	// Set content-type header if we determined one and user hasn't overridden
 	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
+		// Only set if not already present in options.Headers
+		hasContentType := false
+		if options.Headers != nil {
+			for k := range options.Headers {
+				if strings.EqualFold(k, "Content-Type") {
+					hasContentType = true
+					break
+				}
+			}
+		}
+		if !hasContentType {
+			req.Header.Set("Content-Type", contentType)
+		}
 	}
 
 	// Set region header if specified
@@ -121,12 +144,12 @@ func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionR
 		req.URL.RawQuery = q.Encode()
 	}
 
-	// Set default headers
+	// Set default headers from client
 	for k, v := range c.headers {
 		req.Header.Set(k, v)
 	}
 
-	// Override with custom headers
+	// Override with custom headers from options (higher priority)
 	if options.Headers != nil {
 		for k, v := range options.Headers {
 			req.Header.Set(k, v)
@@ -136,66 +159,80 @@ func (c *Client) Invoke(functionName string, options *InvokeOptions) (*FunctionR
 	// Execute request
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return &FunctionResponse{
-			Error: &FunctionsError{
-				Message: fmt.Sprintf("fetch error: %v", err),
-			},
-		}, err
+		fetchErr := NewFunctionsFetchError(err)
+		return &FunctionsResponse{
+			Data:  nil,
+			Error: fetchErr,
+		}, fetchErr
 	}
 	defer resp.Body.Close()
 
 	// Read response body
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return &FunctionResponse{
-			StatusCode: resp.StatusCode,
-			Error: &FunctionsError{
-				Message: fmt.Sprintf("failed to read response: %v", err),
-			},
-		}, err
+		fetchErr := NewFunctionsFetchError(fmt.Errorf("failed to read response: %v", err))
+		return &FunctionsResponse{
+			Data:     nil,
+			Error:    fetchErr,
+			Response: resp,
+		}, fetchErr
 	}
 
 	// Check for relay error
 	if resp.Header.Get("x-relay-error") == "true" {
-		return &FunctionResponse{
-			StatusCode: resp.StatusCode,
-			Error: &FunctionsError{
-				Message: "relay error",
-				Context: string(respBody),
-			},
-		}, &FunctionsError{Message: "relay error"}
+		relayErr := NewFunctionsRelayError(resp)
+		return &FunctionsResponse{
+			Data:     nil,
+			Error:    relayErr,
+			Response: resp,
+		}, relayErr
 	}
 
-	// Check for HTTP errors
-	if resp.StatusCode >= 400 {
-		return &FunctionResponse{
-				StatusCode: resp.StatusCode,
-				Error: &FunctionsError{
-					Message: fmt.Sprintf("HTTP %d: %s", resp.StatusCode, string(respBody)),
-				},
-			}, &FunctionsError{
-				Message: fmt.Sprintf("HTTP %d", resp.StatusCode),
-			}
+	// Check for HTTP errors (non-2xx status)
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		httpErr := NewFunctionsHttpError(resp)
+		return &FunctionsResponse{
+			Data:     nil,
+			Error:    httpErr,
+			Response: resp,
+		}, httpErr
 	}
 
 	// Parse response based on content type
-	contentType = resp.Header.Get("Content-Type")
+	responseContentType := resp.Header.Get("Content-Type")
 	var data interface{}
 
 	if len(respBody) > 0 {
-		if contentType == "application/json" {
+		// Extract the main content type (before semicolon)
+		mainContentType := strings.Split(responseContentType, ";")[0]
+		mainContentType = strings.TrimSpace(mainContentType)
+
+		switch mainContentType {
+		case "application/json":
+			// Try to parse as JSON
 			if err := json.Unmarshal(respBody, &data); err != nil {
 				// If JSON parsing fails, return as string
 				data = string(respBody)
 			}
-		} else {
-			// For non-JSON responses, return as string
+		case "application/octet-stream", "application/pdf":
+			// Return as bytes for binary content
+			data = respBody
+		case "text/event-stream":
+			// For event streams, return the response body as string
+			// Note: In real streaming scenarios, users should handle the response themselves
+			data = string(respBody)
+		case "multipart/form-data":
+			// Return raw bytes for form data
+			data = respBody
+		default:
+			// Default to text for all other content types
 			data = string(respBody)
 		}
 	}
 
-	return &FunctionResponse{
-		Data:       data,
-		StatusCode: resp.StatusCode,
+	return &FunctionsResponse{
+		Data:     data,
+		Error:    nil,
+		Response: resp,
 	}, nil
 }

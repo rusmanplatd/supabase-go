@@ -290,6 +290,18 @@ err = channel.Track(map[string]interface{}{
     "user_id": "123",
     "status":  "online",
 })
+
+// Channel management
+channels := client.GetChannels()
+fmt.Printf("Active channels: %d\n", len(channels))
+
+// Remove a specific channel
+status, _ := client.RemoveChannel(channel)
+fmt.Printf("Channel removed: %s\n", status)
+
+// Remove all channels
+statuses, _ := client.RemoveAllChannels()
+fmt.Printf("All channels removed\n")
 ```
 
 ## Configuration Options
@@ -306,6 +318,22 @@ options := &supabase.ClientOptions{
     AutoRefreshToken:   true,
     PersistSession:     true,
     DetectSessionInURL: true,
+    
+    // OAuth flow type ("implicit" or "pkce")
+    FlowType:           "pkce",
+    
+    // Enable debug logging
+    Debug:              true,
+    
+    // Custom storage key for session
+    StorageKey:         "my-app-auth-token",
+    
+    // Third-party auth integration
+    // When set, client.Auth cannot be used
+    AccessToken: func() (string, error) {
+        // Return JWT from your auth provider
+        return getMyAuthToken(), nil
+    },
 }
 
 client, err := supabase.NewClient(supabaseURL, supabaseKey, options)
@@ -320,6 +348,7 @@ See the [examples](./examples) directory for complete working examples:
 - [Storage](./examples/storage/main.go)
 - [Edge Functions](./examples/functions/main.go)
 - [Realtime](./examples/realtime/main.go)
+- [Advanced Client Options](./examples/client/advanced_options.go)
 
 ## API Reference
 
@@ -342,7 +371,10 @@ client.Schema("schema")     // Same as client.DB.Schema("schema")
 client.Rpc("function", ...) // Same as client.DB.Rpc("function", ...)
 
 // Shorthand for realtime
-client.Channel("name", ...) // Same as client.Realtime.Channel("name", ...)
+client.Channel("name", ...)            // Same as client.Realtime.Channel("name", ...)
+client.GetChannels()                   // Same as client.Realtime.GetChannels()
+client.RemoveChannel(channel)          // Same as client.Realtime.RemoveChannel(channel)
+client.RemoveAllChannels()             // Same as client.Realtime.RemoveAllChannels()
 ```
 
 ## Testing

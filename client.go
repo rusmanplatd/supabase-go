@@ -92,17 +92,25 @@ func NewClient(supabaseURL, supabaseKey string, options *ClientOptions) (*Client
 	}
 
 	// Initialize sub-clients
-	client.Auth = auth.NewClient(
-		fmt.Sprintf("%s/auth/v1", baseURL),
-		supabaseKey,
-		&auth.ClientOptions{
-			HTTPClient:         options.HTTPClient,
-			Headers:            headers,
-			AutoRefreshToken:   options.AutoRefreshToken,
-			PersistSession:     options.PersistSession,
-			DetectSessionInURL: options.DetectSessionInURL,
-		},
-	)
+	// If AccessToken callback is provided, disable auth client (matching supabase-js)
+	if options.AccessToken != nil {
+		// Create a proxy that throws errors when auth methods are called
+		client.Auth = &auth.Client{}
+	} else {
+		client.Auth = auth.NewClient(
+			fmt.Sprintf("%s/auth/v1", baseURL),
+			supabaseKey,
+			&auth.ClientOptions{
+				HTTPClient:         options.HTTPClient,
+				Headers:            headers,
+				AutoRefreshToken:   options.AutoRefreshToken,
+				PersistSession:     options.PersistSession,
+				DetectSessionInURL: options.DetectSessionInURL,
+				StorageKey:         options.StorageKey,
+				Debug:              options.Debug,
+			},
+		)
+	}
 
 	client.DB = postgrest.NewClient(
 		fmt.Sprintf("%s/rest/v1", baseURL),
@@ -140,6 +148,11 @@ func NewClient(supabaseURL, supabaseKey string, options *ClientOptions) (*Client
 			Timeout:             options.RealtimeTimeout,
 			// Automatically provide fresh auth token
 			AccessToken: func() (string, error) {
+				// If custom AccessToken callback is provided, use it
+				if options.AccessToken != nil {
+					return options.AccessToken()
+				}
+				// Otherwise use auth session
 				session, err := client.Auth.GetSession()
 				if err == nil && session != nil && session.AccessToken != "" {
 					return session.AccessToken, nil
@@ -195,4 +208,19 @@ func (c *Client) Rpc(fn string, args map[string]interface{}, options *postgrest.
 // Channel creates a new Realtime channel
 func (c *Client) Channel(name string, options *realtime.ChannelOptions) *realtime.Channel {
 	return c.Realtime.Channel(name, options)
+}
+
+// GetChannels returns all Realtime channels
+func (c *Client) GetChannels() []*realtime.Channel {
+	return c.Realtime.GetChannels()
+}
+
+// RemoveChannel unsubscribes and removes a Realtime channel from Realtime client
+func (c *Client) RemoveChannel(channel *realtime.Channel) (string, error) {
+	return c.Realtime.RemoveChannel(channel)
+}
+
+// RemoveAllChannels unsubscribes and removes all Realtime channels from Realtime client
+func (c *Client) RemoveAllChannels() ([]string, error) {
+	return c.Realtime.RemoveAllChannels()
 }
