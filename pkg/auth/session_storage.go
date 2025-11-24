@@ -30,6 +30,11 @@ func (s *SessionStorage) SaveSession(session *Session) error {
 		return nil
 	}
 
+	// Check if storage is configured
+	if s.storage == nil {
+		return nil // Silently skip if no storage configured
+	}
+
 	// Save tokens to main storage
 	tokens := map[string]interface{}{
 		"access_token":  session.AccessToken,
@@ -67,6 +72,11 @@ func (s *SessionStorage) SaveSession(session *Session) error {
 // GetSession retrieves session data from storage
 func (s *SessionStorage) GetSession() (*Session, error) {
 	if !s.persistSession {
+		return nil, ErrSessionNotFound
+	}
+
+	// Check if storage is configured
+	if s.storage == nil {
 		return nil, ErrSessionNotFound
 	}
 

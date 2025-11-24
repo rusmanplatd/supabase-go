@@ -258,19 +258,36 @@ func (c *Client) SignInWithPassword(email, password string) (*AuthTokenResponseP
 		return nil, err
 	}
 
-	// Parse response which may include weak_password field
+	// Parse response - Supabase returns tokens at top level, not wrapped in "session"
 	var result struct {
+		AccessToken  string        `json:"access_token,omitempty"`
+		TokenType    string        `json:"token_type,omitempty"`
+		ExpiresIn    int           `json:"expires_in,omitempty"`
+		RefreshToken string        `json:"refresh_token,omitempty"`
 		User         *User         `json:"user,omitempty"`
-		Session      *Session      `json:"session,omitempty"`
 		WeakPassword *WeakPassword `json:"weak_password,omitempty"`
 	}
 	if err := json.Unmarshal(parsedResp, &result); err != nil {
 		return nil, err
 	}
 
+	// Construct session from top-level fields if tokens are present
+	var session *Session
+	if result.AccessToken != "" && result.User != nil {
+		expiresAt := time.Now().Unix() + int64(result.ExpiresIn)
+		session = &Session{
+			AccessToken:  result.AccessToken,
+			TokenType:    result.TokenType,
+			ExpiresIn:    result.ExpiresIn,
+			ExpiresAt:    expiresAt,
+			RefreshToken: result.RefreshToken,
+			User:         *result.User,
+		}
+	}
+
 	authResp := &AuthTokenResponsePassword{
 		User:         result.User,
-		Session:      result.Session,
+		Session:      session,
 		WeakPassword: result.WeakPassword,
 	}
 
@@ -394,11 +411,25 @@ func (c *Client) GetSession() (*Session, error) {
 // GetUser returns the current user
 func (c *Client) GetUser() (*User, error) {
 	session, err := c.GetSession()
-	if err != nil {
-		return nil, err
+
+	// If we have a session, use its access token
+	if err == nil && session != nil {
+		resp, err := c.requestWithAuth("GET", "/user", nil, session.AccessToken)
+		if err != nil {
+			return nil, err
+		}
+
+		var user User
+		if err := json.Unmarshal(resp, &user); err != nil {
+			return nil, err
+		}
+
+		return &user, nil
 	}
 
-	resp, err := c.requestWithAuth("GET", "/user", nil, session.AccessToken)
+	// If no session but we have Authorization header (for API requests with Bearer token)
+	// Try to make the request with the headers that were set when creating the client
+	resp, err := c.request("GET", "/user", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -420,9 +451,35 @@ func (c *Client) RefreshSession(refreshToken string) (*AuthResponse, error) {
 		return nil, err
 	}
 
-	var authResp AuthResponse
-	if err := json.Unmarshal(resp, &authResp); err != nil {
+	// Parse response - Supabase returns tokens at top level, not wrapped in "session"
+	var result struct {
+		AccessToken  string `json:"access_token,omitempty"`
+		TokenType    string `json:"token_type,omitempty"`
+		ExpiresIn    int    `json:"expires_in,omitempty"`
+		RefreshToken string `json:"refresh_token,omitempty"`
+		User         *User  `json:"user,omitempty"`
+	}
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, err
+	}
+
+	// Construct session from top-level fields if tokens are present
+	var session *Session
+	if result.AccessToken != "" && result.User != nil {
+		expiresAt := time.Now().Unix() + int64(result.ExpiresIn)
+		session = &Session{
+			AccessToken:  result.AccessToken,
+			TokenType:    result.TokenType,
+			ExpiresIn:    result.ExpiresIn,
+			ExpiresAt:    expiresAt,
+			RefreshToken: result.RefreshToken,
+			User:         *result.User,
+		}
+	}
+
+	authResp := &AuthResponse{
+		User:    result.User,
+		Session: session,
 	}
 
 	if authResp.Session != nil {
@@ -430,7 +487,7 @@ func (c *Client) RefreshSession(refreshToken string) (*AuthResponse, error) {
 		c.notifyAuthChange(TokenRefreshed, authResp.Session)
 	}
 
-	return &authResp, nil
+	return authResp, nil
 }
 
 // UpdateUser updates the current user's attributes
@@ -667,9 +724,35 @@ func (c *Client) SetSession(accessToken, refreshToken string) (*AuthResponse, er
 		return nil, err
 	}
 
-	var authResp AuthResponse
-	if err := json.Unmarshal(resp, &authResp); err != nil {
+	// Parse response - Supabase returns tokens at top level, not wrapped in "session"
+	var result struct {
+		AccessToken  string `json:"access_token,omitempty"`
+		TokenType    string `json:"token_type,omitempty"`
+		ExpiresIn    int    `json:"expires_in,omitempty"`
+		RefreshToken string `json:"refresh_token,omitempty"`
+		User         *User  `json:"user,omitempty"`
+	}
+	if err := json.Unmarshal(resp, &result); err != nil {
 		return nil, err
+	}
+
+	// Construct session from top-level fields if tokens are present
+	var session *Session
+	if result.AccessToken != "" && result.User != nil {
+		expiresAt := time.Now().Unix() + int64(result.ExpiresIn)
+		session = &Session{
+			AccessToken:  result.AccessToken,
+			TokenType:    result.TokenType,
+			ExpiresIn:    result.ExpiresIn,
+			ExpiresAt:    expiresAt,
+			RefreshToken: result.RefreshToken,
+			User:         *result.User,
+		}
+	}
+
+	authResp := &AuthResponse{
+		User:    result.User,
+		Session: session,
 	}
 
 	if authResp.Session != nil {
@@ -677,7 +760,7 @@ func (c *Client) SetSession(accessToken, refreshToken string) (*AuthResponse, er
 		c.notifyAuthChange(SignedIn, authResp.Session)
 	}
 
-	return &authResp, nil
+	return authResp, nil
 }
 
 // UpdateEmail updates the user's email address
