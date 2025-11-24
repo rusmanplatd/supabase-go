@@ -442,11 +442,15 @@ Contributions are welcome! This project aims to maintain full feature parity wit
 
 The client is currently **production-ready** with comprehensive feature parity. Future enhancements may include:
 
-- [ ] Enhanced schema type generation (experimental)
-- [ ] Additional real-world examples
-- [ ] Performance benchmark suite
-- [ ] Expanded integration test suite
-- [ ] Code generation from Supabase schema
+- [x] [Enhanced schema type generation](./tools/schema-gen) (experimental)
+- [x] [Additional real-world examples](./examples)
+  - [E-Commerce](./examples/ecommerce)
+  - [Blog CMS](./examples/blog-cms)
+  - [Chat App](./examples/chat-app)
+  - [File Sharing](./examples/file-sharing)
+- [x] [Performance benchmark suite](./benchmarks)
+- [x] [Expanded integration test suite](./tests/integration)
+- [x] [Code generation from Supabase schema](./tools/codegen)
 
 ## Resources
 

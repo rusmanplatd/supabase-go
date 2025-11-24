@@ -85,7 +85,7 @@ func main() {
 		log.Fatalf("Failed to initialize Supabase client: %v", err)
 	}
 
-	fmt.Println("===  Web3 Authentication Examples ===\n")
+	fmt.Println("===  Web3 Authentication Examples ===")
 
 	// Example 1:  Ethereum Sign-In with validation
 	fmt.Println("=== Example 1:  Ethereum Sign-In ===")

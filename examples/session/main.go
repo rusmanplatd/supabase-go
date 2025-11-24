@@ -19,7 +19,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	fmt.Println("=== Session Management Examples ===\n")
+	fmt.Println("=== Session Management Examples ===")
 
 	// Example 1: Sign in
 	fmt.Println("=== Example 1: Sign In ===")
