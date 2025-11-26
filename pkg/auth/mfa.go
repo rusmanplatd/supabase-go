@@ -304,6 +304,42 @@ func (m *MFAApi) ListFactors() (*AuthMFAListFactorsResponse, error) {
 	return &listResp, nil
 }
 
+// ListFactorsWithToken returns the list of MFA factors using a specific access token
+// This is useful during signin when you have tokens but haven't saved the session yet
+func (m *MFAApi) ListFactorsWithToken(accessToken string) (*AuthMFAListFactorsResponse, error) {
+	if accessToken == "" {
+		return nil, fmt.Errorf("access token is required")
+	}
+
+	resp, err := m.client.requestWithAuth("GET", "/factors", nil, accessToken)
+	if err != nil {
+		return nil, err
+	}
+
+	var listResp AuthMFAListFactorsResponse
+	if err := json.Unmarshal(resp, &listResp); err != nil {
+		return nil, err
+	}
+
+	// Organize factors by type
+	listResp.TOTP = []Factor{}
+	listResp.Phone = []Factor{}
+	listResp.WebAuthn = []Factor{}
+
+	for _, factor := range listResp.All {
+		switch factor.FactorType {
+		case FactorTypeTOTP:
+			listResp.TOTP = append(listResp.TOTP, factor)
+		case FactorTypePhone:
+			listResp.Phone = append(listResp.Phone, factor)
+		case FactorTypeWebAuthn:
+			listResp.WebAuthn = append(listResp.WebAuthn, factor)
+		}
+	}
+
+	return &listResp, nil
+}
+
 // GetAuthenticatorAssuranceLevel returns the Authenticator Assurance Level (AAL) for the active session
 func (m *MFAApi) GetAuthenticatorAssuranceLevel() (*AuthMFAGetAuthenticatorAssuranceLevelResponse, error) {
 	session, err := m.client.GetSession()
